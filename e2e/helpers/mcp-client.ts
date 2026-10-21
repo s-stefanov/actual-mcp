@@ -20,13 +20,20 @@ export interface McpClientHandle {
  * wired to the shared container, and connects an SDK Client over stdio.
  * ACTUAL_SYNC_TTL_MS=0 forces a sync before every tool call so this separate
  * process always sees seeded + mutated data (spec §7.3).
+ *
+ * Pass `dataDir` (caller-owned, not removed on close) and an empty `password` to authenticate
+ * with a session saved there by `login`.
  */
-export async function createMcpClient(ctx: {
-  url: string;
-  password: string;
-  syncId: string;
-}): Promise<McpClientHandle> {
-  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'actual-e2e-mcp-'));
+export async function createMcpClient(
+  ctx: {
+    url: string;
+    password: string;
+    syncId: string;
+  },
+  dataDir?: string
+): Promise<McpClientHandle> {
+  const ownsDataDir = !dataDir;
+  dataDir ??= fs.mkdtempSync(path.join(os.tmpdir(), 'actual-e2e-mcp-'));
 
   const transport = new StdioClientTransport({
     command: 'node',
@@ -58,7 +65,7 @@ export async function createMcpClient(ctx: {
     },
     close: async () => {
       await client.close();
-      fs.rmSync(dataDir, { recursive: true, force: true });
+      if (ownsDataDir) fs.rmSync(dataDir, { recursive: true, force: true });
     },
   };
 }
