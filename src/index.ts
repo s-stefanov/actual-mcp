@@ -22,11 +22,19 @@ import { isValidBearerToken } from './utils/bearer-auth.js';
 import { initActualApi, shutdownActualApi } from './actual-api.js';
 import { fetchAllAccounts } from './core/data/fetch-accounts.js';
 import { getActualConnection } from './integrations/actual/connection.js';
+import { readSession, resolveDataDir } from './integrations/actual/session-store.js';
 import { createServer } from './server.js';
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 
 // Reason: dotenv@17 (dotenvx) prints to stdout by default, which breaks MCP stdio JSON parsing
 dotenv.config({ path: '.env', quiet: true } as Parameters<typeof dotenv.config>[0]);
+
+// Reason: `login` / `logout` are one-shot commands, not the server. Dispatch before parseArgs below,
+// which would reject their flags (e.g. --token), and after dotenv so they see ACTUAL_SERVER_URL from .env.
+if (process.argv[2] === 'login' || process.argv[2] === 'logout') {
+  const { runCli } = await import('./cli/login.js');
+  process.exit(await runCli(process.argv.slice(2)));
+}
 
 // Argument parsing
 const {
@@ -211,8 +219,14 @@ async function main(): Promise<void> {
     console.error('Warning: Neither ACTUAL_DATA_DIR nor ACTUAL_SERVER_URL is set.');
   }
 
-  if (process.env.ACTUAL_SERVER_URL && !process.env.ACTUAL_PASSWORD && !process.env.ACTUAL_SESSION_TOKEN) {
-    console.error('Warning: ACTUAL_SERVER_URL is set but neither ACTUAL_PASSWORD nor ACTUAL_SESSION_TOKEN is.');
+  if (
+    process.env.ACTUAL_SERVER_URL &&
+    !process.env.ACTUAL_PASSWORD &&
+    !process.env.ACTUAL_SESSION_TOKEN &&
+    !readSession(resolveDataDir())
+  ) {
+    console.error('Warning: ACTUAL_SERVER_URL is set but no credentials were found.');
+    console.error('Set ACTUAL_PASSWORD or ACTUAL_SESSION_TOKEN, or run "npx actual-mcp login".');
     console.error('If your server requires authentication, initialization will fail.');
   }
 

@@ -64,6 +64,13 @@ describe('startLoopback', () => {
     await settled;
   });
 
+  it('close() stops the listener without waiting for the timeout', async () => {
+    const lb = await start();
+    lb.close();
+    await expect(lb.done).resolves.toBeUndefined();
+    await expect(fetch(`${lb.returnUrl}/openid-cb?token=t`)).rejects.toThrow();
+  });
+
   it('rejects done on timeout and closes the listener', async () => {
     const lb = await start(undefined, 50);
     await expect(lb.done).rejects.toThrow(/timed out/i);

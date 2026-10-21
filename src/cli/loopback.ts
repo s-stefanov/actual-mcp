@@ -6,6 +6,8 @@ export interface Loopback {
   returnUrl: string;
   /** Resolves once a token was accepted by `onToken`; rejects if it failed or the login timed out. */
   done: Promise<void>;
+  /** Stop listening now (e.g. when starting the login failed); `done` resolves. */
+  close: () => void;
 }
 
 export interface LoopbackOptions {
@@ -91,5 +93,5 @@ export async function startLoopback({ nonce, timeoutMs, onToken }: LoopbackOptio
   });
 
   const { port } = server.address() as AddressInfo;
-  return { returnUrl: `http://localhost:${port}/${nonce}`, done };
+  return { returnUrl: `http://localhost:${port}/${nonce}`, done, close: () => end() };
 }
