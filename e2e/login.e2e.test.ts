@@ -56,9 +56,15 @@ describe.skipIf(!ctx.syncId)('login / logout (e2e)', () => {
     }
   });
 
-  it('logout revokes the session and removes it locally', async () => {
+  it('logout removes the session locally and says so when the server cannot revoke it', async () => {
+    const file = path.join(dataDir, 'mcp-session.json');
+    expect(fs.existsSync(file)).toBe(true);
+
     const res = await runCli(['logout'], dataDir);
     expect(res.code).toBe(0);
-    expect(fs.existsSync(path.join(dataDir, 'mcp-session.json'))).toBe(false);
+    expect(fs.existsSync(file)).toBe(false);
+    // Reason: the pinned server image (26.10.0) predates POST /account/logout, so revocation is not possible
+    // there; the CLI must say so instead of claiming the session is gone. Update once the image has the route.
+    expect(res.output).toContain('does not support remote logout');
   });
 });

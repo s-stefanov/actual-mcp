@@ -166,6 +166,14 @@ describe('login / logout CLI', () => {
       expect(readSession(dataDir)).toEqual({ serverURL: SERVER, token: 'pw-tok', userId: 'u1' });
     });
 
+    it('cancels without calling Actual when the prompt returns nothing (Ctrl-C, Ctrl-D, empty line)', async () => {
+      deps.promptPassword = vi.fn(async () => '');
+      const calls = stubActual({ ...passwordOnly });
+      expect(await runCli(['login'], deps)).toBe(1);
+      expect(calls).not.toContain('POST /account/login');
+      expect(logs.join('\n')).toMatch(/cancel/i);
+    });
+
     it('fails on a wrong password without saving and without retrying', async () => {
       const calls = stubActual({
         ...passwordOnly,
@@ -189,6 +197,14 @@ describe('login / logout CLI', () => {
       stubActual({ 'POST /account/logout': logoutCall });
       expect(await runCli(['logout'], deps)).toBe(0);
       expect(logoutCall).toHaveBeenCalledWith({ token: 'tok' });
+      expect(readSession(dataDir)).toBeNull();
+    });
+
+    it('says so when the server version cannot revoke sessions, and still clears locally', async () => {
+      writeSession(dataDir, { serverURL: SERVER, token: 'tok', userId: 'u1' });
+      stubActual({ 'POST /account/logout': () => new Response('Not Found', { status: 404 }) });
+      expect(await runCli(['logout'], deps)).toBe(0);
+      expect(logs.join('\n')).toMatch(/does not support remote logout/i);
       expect(readSession(dataDir)).toBeNull();
     });
 

@@ -22,7 +22,7 @@ import { isValidBearerToken } from './utils/bearer-auth.js';
 import { initActualApi, shutdownActualApi } from './actual-api.js';
 import { fetchAllAccounts } from './core/data/fetch-accounts.js';
 import { getActualConnection } from './integrations/actual/connection.js';
-import { readSession, resolveDataDir } from './integrations/actual/session-store.js';
+import { resolveDataDir, sessionForServer } from './integrations/actual/session-store.js';
 import { createServer } from './server.js';
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 
@@ -223,7 +223,7 @@ async function main(): Promise<void> {
     process.env.ACTUAL_SERVER_URL &&
     !process.env.ACTUAL_PASSWORD &&
     !process.env.ACTUAL_SESSION_TOKEN &&
-    !readSession(resolveDataDir())
+    !sessionForServer(resolveDataDir(), process.env.ACTUAL_SERVER_URL)
   ) {
     console.error('Warning: ACTUAL_SERVER_URL is set but no credentials were found.');
     console.error('Set ACTUAL_PASSWORD or ACTUAL_SESSION_TOKEN, or run "npx actual-mcp login".');

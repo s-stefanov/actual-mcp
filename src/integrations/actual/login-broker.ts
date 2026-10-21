@@ -7,6 +7,7 @@ export type ActualAuthErrorCode =
   | 'invalid-password'
   | 'invalid-return-url'
   | 'rate-limited'
+  | 'logout-unsupported'
   | 'unexpected-response';
 
 export class ActualAuthError extends Error {
@@ -145,5 +146,9 @@ export async function validate(serverURL: string, token: string): Promise<Actual
 /** Delete the session on the Actual server. */
 export async function logout(serverURL: string, token: string): Promise<void> {
   const res = await post(serverURL, '/account/logout', { token });
+  // Reason: Actual releases up to 26.10.0 have no /account/logout, so the session cannot be revoked from here.
+  if (res.status === 404) {
+    throw new ActualAuthError('logout-unsupported', 'This Actual server version does not support remote logout');
+  }
   if (!res.ok) throw unexpected(res, 'Logout failed');
 }

@@ -2,7 +2,14 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { clearSession, readSession, resolveDataDir, writeSession, type StoredSession } from './session-store.js';
+import {
+  clearSession,
+  readSession,
+  resolveDataDir,
+  sessionForServer,
+  writeSession,
+  type StoredSession,
+} from './session-store.js';
 
 const session: StoredSession = { serverURL: 'https://budget.example.com', token: 'tok-123', userId: 'user-1' };
 
@@ -70,5 +77,12 @@ describe('session-store', () => {
       if (prev === undefined) delete process.env.ACTUAL_DATA_DIR;
       else process.env.ACTUAL_DATA_DIR = prev;
     }
+  });
+
+  it('sessionForServer returns the session only for the server it was issued for', () => {
+    writeSession(dataDir, session);
+    expect(sessionForServer(dataDir, 'https://budget.example.com')).toEqual(session);
+    expect(sessionForServer(dataDir, 'https://budget.example.com/')).toEqual(session);
+    expect(sessionForServer(dataDir, 'https://other.example.com')).toBeNull();
   });
 });

@@ -42,12 +42,13 @@ export async function startLoopback({ nonce, timeoutMs, onToken }: LoopbackOptio
   const callbackPath = `/${nonce}/openid-cb`;
   let claimed = false;
   let settled = false;
+  let servers: http.Server[] = [];
   let settle!: (err?: Error) => void;
   const done = new Promise<void>((resolve, reject) => {
     settle = (err) => (err ? reject(err) : resolve());
   });
 
-  const server = http.createServer((req, res) => {
+  const handler: http.RequestListener = (req, res) => {
     let url: URL;
     try {
       url = new URL(req.url ?? '/', 'http://localhost');
@@ -61,37 +62,93 @@ export async function startLoopback({ nonce, timeoutMs, onToken }: LoopbackOptio
     if (!token) return reply(res, 400, page('Missing token'));
 
     claimed = true;
+    // Reason: validation is bounded by its own request timeout; the login timeout must not cut it short
+    // and report "timed out" for a session that then gets saved anyway.
+    clearTimeout(timer);
     onToken(token).then(
-      () => reply(res, 200, page('Logged in to Actual. You can close this tab.'), () => end()),
+      () => finish(res, 200, page('Logged in to Actual. You can close this tab.')),
       (e: unknown) => {
         const err = e instanceof Error ? e : new Error(String(e));
-        reply(res, 400, page(`Login failed: ${escapeHtml(err.message)}`), () => end(err));
+        finish(res, 400, page(`Login failed: ${escapeHtml(err.message)}`), err);
       }
     );
-  });
+  };
 
-  const timer = setTimeout(
-    () => end(new Error(`Login timed out after ${Math.round(timeoutMs / 1000)}s; run login again`)),
-    timeoutMs
-  );
+  /** Answer the browser, then settle. Settles on the socket closing too: a browser that dropped away never flushes. */
+  function finish(res: http.ServerResponse, status: number, html: string, err?: Error): void {
+    if (res.destroyed) return end(err);
+    res.once('close', () => end(err));
+    reply(res, status, html);
+  }
 
   function end(err?: Error): void {
     if (settled) return;
     settled = true;
     clearTimeout(timer);
-    server.close(() => settle(err));
-    // Reason: keep-alive connections would otherwise hold the listener (and the CLI process) open.
-    server.closeAllConnections();
+    let open = servers.length;
+    for (const server of servers) {
+      server.close(() => {
+        if (--open === 0) settle(err);
+      });
+      // Reason: keep-alive connections would otherwise hold the listener (and the CLI process) open.
+      server.closeAllConnections();
+    }
   }
 
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', (e) => {
-      clearTimeout(timer);
-      reject(e);
-    });
-    server.listen(0, 'localhost', resolve);
-  });
-
-  const { port } = server.address() as AddressInfo;
+  const timer = setTimeout(
+    () => end(new Error(`Login timed out after ${Math.round(timeoutMs / 1000)}s; run login again`)),
+    timeoutMs
+  );
+  let port: number;
+  try {
+    port = await bindLoopback(handler, (bound) => (servers = bound));
+  } catch (e) {
+    clearTimeout(timer);
+    throw e;
+  }
   return { returnUrl: `http://localhost:${port}/${nonce}`, done, close: () => end() };
+}
+
+function listen(server: http.Server, port: number, host: string): Promise<void> {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, host, () => {
+      server.off('error', reject);
+      resolve();
+    });
+  });
+}
+
+function closeServer(server: http.Server): Promise<void> {
+  return new Promise((resolve) => server.close(() => resolve()));
+}
+
+/**
+ * Listen on a random port on both `127.0.0.1` and `::1`.
+ *
+ * Reason: `localhost` is one family per machine, and binding only that one lets another local process
+ * take the same port on the other family and receive the browser's redirect (and the token with it).
+ * Holding both closes that. A machine without an IPv6 loopback just gets IPv4.
+ */
+async function bindLoopback(handler: http.RequestListener, onBound: (servers: http.Server[]) => void): Promise<number> {
+  for (let attempt = 0; ; attempt++) {
+    const v4 = http.createServer(handler);
+    await listen(v4, 0, '127.0.0.1');
+    const { port } = v4.address() as AddressInfo;
+    const v6 = http.createServer(handler);
+    try {
+      await listen(v6, port, '::1');
+      onBound([v4, v6]);
+      return port;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code === 'EADDRNOTAVAIL' || code === 'EAFNOSUPPORT') {
+        onBound([v4]);
+        return port;
+      }
+      await closeServer(v4);
+      // Reason: the random IPv4 port can be taken on ::1 by someone else; try another port.
+      if (code !== 'EADDRINUSE' || attempt >= 4) throw e;
+    }
+  }
 }

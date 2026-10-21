@@ -1,7 +1,7 @@
 import * as api from '@actual-app/api';
 import * as fs from 'fs';
 import { BudgetFile } from '../../types.js';
-import { readSession, resolveDataDir } from './session-store.js';
+import { resolveDataDir, sessionForServer } from './session-store.js';
 
 const DEFAULT_SYNC_TTL_MS = 60_000;
 
@@ -28,13 +28,13 @@ export function buildInitConfig(dataDir: string): InitConfig {
     return { dataDir, serverURL, sessionToken };
   }
   if (process.env.ACTUAL_PASSWORD) return { dataDir, serverURL, password: process.env.ACTUAL_PASSWORD };
-  const stored = readSession(dataDir);
-  // Reason: only hand the stored token to the server it was issued by.
-  if (stored && stored.serverURL.replace(/\/+$/, '') === serverURL.replace(/\/+$/, '')) {
-    return { dataDir, serverURL, sessionToken: stored.token };
-  }
+  // Reason: sessionForServer only returns a token issued by this very server.
+  const stored = sessionForServer(dataDir, serverURL);
+  if (stored) return { dataDir, serverURL, sessionToken: stored.token };
   return { dataDir, serverURL, password: '' };
 }
+
+const toMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 type ConnectionState = 'idle' | 'initializing' | 'ready' | 'closing' | 'closed' | 'failed';
 type ActualApi = Awaited<ReturnType<typeof api.init>>;
@@ -193,6 +193,8 @@ export class ActualConnection {
     const config = buildInitConfig(dataDir);
     // Reason: the login hint only helps when the saved session was the credential used; env credentials win over it.
     const usedSavedSession = 'sessionToken' in config && !process.env.ACTUAL_SESSION_TOKEN;
+    // Reason: nothing to authenticate with. If init then fails further down, the cause is almost always this.
+    const noCredential = 'serverURL' in config && 'password' in config && !config.password;
     this.apiOpened = true;
     try {
       this.actualLib = await api.init(config);
@@ -232,6 +234,10 @@ export class ActualConnection {
         this.actualLib = null;
       } catch (shutdownErr) {
         console.error('Error shutting down Actual Budget API after failed init:', shutdownErr);
+      }
+      if (noCredential) {
+        // Reason: without a credential Actual answers with a misleading "No budgets found" / "Could not get remote files".
+        throw new Error(`Not logged in to Actual — run "npx actual-mcp login" (${toMessage(err)})`, { cause: err });
       }
       throw err;
     }

@@ -153,6 +153,11 @@ describe('logout', () => {
     expect(JSON.parse(init.body as string)).toEqual({ token: 'tok' });
   });
 
+  it('reports servers that predate /account/logout (404) as logout-unsupported', async () => {
+    stubFetch(new Response('Not Found', { status: 404 }));
+    expect(await codeOf(logout(SERVER, 'tok'))).toBe('logout-unsupported');
+  });
+
   it('reports a network failure', async () => {
     stubFetch(new TypeError('fetch failed'));
     expect(await codeOf(logout(SERVER, 'tok'))).toBe('network-failure');

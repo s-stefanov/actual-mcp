@@ -107,7 +107,13 @@ async function login(token: string | undefined, deps: CliDeps): Promise<number> 
     }
     await loopback.done;
   } else {
-    await save(await passwordLogin(serverURL, await deps.promptPassword()));
+    const password = await deps.promptPassword();
+    if (!password) {
+      // Reason: Ctrl-C / Ctrl-D / an empty line must not reach Actual; a failed attempt counts toward its lockout.
+      deps.log('Login cancelled.');
+      return 1;
+    }
+    await save(await passwordLogin(serverURL, password));
   }
   return 0;
 }

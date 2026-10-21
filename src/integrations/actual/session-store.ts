@@ -35,6 +35,16 @@ export function readSession(dataDir: string): StoredSession | null {
   return null;
 }
 
+/**
+ * Read the stored session, but only if it was issued for `serverURL` (trailing slashes ignored),
+ * so a credential is never sent to a server it does not belong to.
+ */
+export function sessionForServer(dataDir: string, serverURL: string): StoredSession | null {
+  const stored = readSession(dataDir);
+  const trim = (u: string): string => u.replace(/\/+$/, '');
+  return stored && trim(stored.serverURL) === trim(serverURL) ? stored : null;
+}
+
 /** Persist the session with owner-only permissions (the token is a full-power Actual credential). */
 export function writeSession(dataDir: string, session: StoredSession): void {
   fs.mkdirSync(dataDir, { recursive: true });

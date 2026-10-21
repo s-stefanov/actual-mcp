@@ -1,9 +1,11 @@
+import * as http from 'node:http';
+import * as net from 'node:net';
 import { describe, expect, it, vi } from 'vitest';
 import { startLoopback, type Loopback } from './loopback.js';
 
 const NONCE = 'abc123nonce';
 
-async function start(onToken = vi.fn(async () => undefined), timeoutMs = 5_000): Promise<Loopback> {
+async function start(onToken: (token: string) => Promise<void> = async () => {}, timeoutMs = 5_000): Promise<Loopback> {
   return startLoopback({ nonce: NONCE, timeoutMs, onToken });
 }
 
@@ -75,5 +77,45 @@ describe('startLoopback', () => {
     const lb = await start(undefined, 50);
     await expect(lb.done).rejects.toThrow(/timed out/i);
     await expect(fetch(`${lb.returnUrl}/openid-cb?token=late`)).rejects.toThrow();
+  });
+
+  it('settles as success when the browser drops the connection while the token is being validated', async () => {
+    const onToken = vi.fn(() => new Promise<void>((resolve) => setTimeout(resolve, 200)));
+    const lb = await start(onToken, 5_000);
+    const { port } = new URL(lb.returnUrl);
+    const req = http.get({ host: '127.0.0.1', port, path: `/${NONCE}/openid-cb?token=t` });
+    req.on('error', () => undefined);
+    await new Promise((r) => setTimeout(r, 50));
+    req.destroy();
+    const started = Date.now();
+    await expect(lb.done).resolves.toBeUndefined();
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect(onToken).toHaveBeenCalledOnce();
+  });
+
+  it('does not time out while a claimed token is still being validated', async () => {
+    const lb = await start(
+      vi.fn(() => new Promise<void>((resolve) => setTimeout(resolve, 300))),
+      100
+    );
+    await fetch(`${lb.returnUrl}/openid-cb?token=t`);
+    await expect(lb.done).resolves.toBeUndefined();
+  });
+
+  it('holds the port on both loopback families so no other process can take the other one', async () => {
+    const lb = await start();
+    const port = Number(new URL(lb.returnUrl).port);
+    const tryBind = (host: string): Promise<string | null> =>
+      new Promise((resolve) => {
+        const probe = net.createServer();
+        probe.once('error', (e: NodeJS.ErrnoException) => resolve(e.code ?? 'error'));
+        probe.listen(port, host, () => probe.close(() => resolve(null)));
+      });
+    expect(await tryBind('127.0.0.1')).toBe('EADDRINUSE');
+    const v6 = await tryBind('::1');
+    // EADDRNOTAVAIL: this machine has no IPv6 loopback, nothing to hold.
+    expect(['EADDRINUSE', 'EADDRNOTAVAIL']).toContain(v6);
+    lb.close();
+    await lb.done;
   });
 });
