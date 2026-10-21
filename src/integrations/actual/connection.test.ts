@@ -436,6 +436,48 @@ describe('ActualConnection auth failures', () => {
     expect(api.init).toHaveBeenCalledWith(expect.objectContaining({ sessionToken: 'expired-token' }));
   });
 
+  describe('expired token', () => {
+    const expired = (): Error =>
+      Object.assign(new Error('Authentication failed: invalid or expired session token'), { code: 'token-expired' });
+    let dataDir: string;
+    const prevDir = process.env.ACTUAL_DATA_DIR;
+
+    beforeEach(() => {
+      dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'actual-mcp-conn-'));
+      process.env.ACTUAL_DATA_DIR = dataDir;
+    });
+
+    afterEach(() => {
+      if (prevDir === undefined) delete process.env.ACTUAL_DATA_DIR;
+      else process.env.ACTUAL_DATA_DIR = prevDir;
+      fs.rmSync(dataDir, { recursive: true, force: true });
+    });
+
+    it('tells the user to run login when the stored session is dead', async () => {
+      delete process.env.ACTUAL_SESSION_TOKEN;
+      writeSession(dataDir, { serverURL: 'https://example.invalid', token: 'stored-tok', userId: 'u1' });
+      vi.mocked(api.init).mockRejectedValueOnce(expired());
+      await expect(getActualConnection().ensureReady()).rejects.toThrow(
+        'Actual session expired — run "npx actual-mcp login"'
+      );
+    });
+
+    it('keeps the original error when the dead token came from env, where login would not help', async () => {
+      writeSession(dataDir, { serverURL: 'https://example.invalid', token: 'stored-tok', userId: 'u1' });
+      vi.mocked(api.init).mockRejectedValueOnce(expired());
+      await expect(getActualConnection().ensureReady()).rejects.toThrow('invalid or expired session token');
+    });
+
+    it('does not rewrite unrelated init failures of a stored session', async () => {
+      delete process.env.ACTUAL_SESSION_TOKEN;
+      writeSession(dataDir, { serverURL: 'https://example.invalid', token: 'stored-tok', userId: 'u1' });
+      vi.mocked(api.init).mockRejectedValueOnce(
+        Object.assign(new Error('Authentication failed: server offline or unreachable'), { code: 'network-failure' })
+      );
+      await expect(getActualConnection().ensureReady()).rejects.toThrow('server offline or unreachable');
+    });
+  });
+
   it('reconnects with a freshly stored session after a failed init, without a restart', async () => {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'actual-mcp-conn-'));
     const prevDir = process.env.ACTUAL_DATA_DIR;

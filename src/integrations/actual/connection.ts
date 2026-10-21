@@ -190,8 +190,18 @@ export class ActualConnection {
     if (!fs.existsSync(dataDir)) {
       fs.mkdirSync(dataDir, { recursive: true });
     }
+    const config = buildInitConfig(dataDir);
+    // Reason: the login hint only helps when the saved session was the credential used; env credentials win over it.
+    const usedSavedSession = 'sessionToken' in config && !process.env.ACTUAL_SESSION_TOKEN;
     this.apiOpened = true;
-    this.actualLib = await api.init(buildInitConfig(dataDir));
+    try {
+      this.actualLib = await api.init(config);
+    } catch (e) {
+      if (usedSavedSession && (e as { code?: string }).code === 'token-expired') {
+        throw new Error('Actual session expired — run "npx actual-mcp login"', { cause: e });
+      }
+      throw e;
+    }
 
     try {
       const budgets: BudgetFile[] = await api.getBudgets();
