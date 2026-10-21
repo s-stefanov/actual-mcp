@@ -1,18 +1,16 @@
 import * as api from '@actual-app/api';
 import * as fs from 'fs';
-import * as path from 'path';
-import * as os from 'os';
 import { BudgetFile } from '../../types.js';
+import { readSession, resolveDataDir } from './session-store.js';
 
-const DEFAULT_DATA_DIR: string = path.resolve(os.homedir() || '.', '.actual');
 const DEFAULT_SYNC_TTL_MS = 60_000;
 
 /**
  * Build the `api.init()` config from environment variables.
  *
- * `ACTUAL_SESSION_TOKEN` takes precedence over `ACTUAL_PASSWORD`. A session token is
- * the only way to authenticate against a server where password login is disabled,
- * e.g. when OpenID is enforced with `ACTUAL_OPENID_ENFORCE=true`.
+ * Precedence: `ACTUAL_SESSION_TOKEN`, then `ACTUAL_PASSWORD`, then the session saved by
+ * `actual-mcp login`. A session token is the only way to authenticate against a server where
+ * password login is disabled, e.g. when OpenID is enforced with `ACTUAL_OPENID_ENFORCE=true`.
  *
  * @param dataDir - Local directory for budget data
  * @returns The init config for `@actual-app/api`
@@ -29,7 +27,13 @@ export function buildInitConfig(dataDir: string): InitConfig {
     }
     return { dataDir, serverURL, sessionToken };
   }
-  return { dataDir, serverURL, password: process.env.ACTUAL_PASSWORD ?? '' };
+  if (process.env.ACTUAL_PASSWORD) return { dataDir, serverURL, password: process.env.ACTUAL_PASSWORD };
+  const stored = readSession(dataDir);
+  // Reason: only hand the stored token to the server it was issued by.
+  if (stored && stored.serverURL.replace(/\/+$/, '') === serverURL.replace(/\/+$/, '')) {
+    return { dataDir, serverURL, sessionToken: stored.token };
+  }
+  return { dataDir, serverURL, password: '' };
 }
 
 type ConnectionState = 'idle' | 'initializing' | 'ready' | 'closing' | 'closed' | 'failed';
@@ -182,7 +186,7 @@ export class ActualConnection {
    */
   private async doInit(): Promise<void> {
     console.error('Initializing Actual Budget API...');
-    const dataDir = process.env.ACTUAL_DATA_DIR || DEFAULT_DATA_DIR;
+    const dataDir = resolveDataDir();
     if (!fs.existsSync(dataDir)) {
       fs.mkdirSync(dataDir, { recursive: true });
     }
