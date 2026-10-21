@@ -150,6 +150,18 @@ If your Actual setup requires a different password to unlock the local/encrypted
 export ACTUAL_BUDGET_ENCRYPTION_PASSWORD="your-encryption-password"
 ```
 
+Optional: sign in with `login` (no password in your config)
+
+Instead of putting a password or token in your MCP client config, you can sign in once from a terminal. Set `ACTUAL_SERVER_URL` (in the environment or a `.env` file) and run:
+
+```bash
+npx actual-mcp login
+```
+
+If your server offers OpenID (for example Google), `login` opens your browser, you sign in to Actual as usual, and it saves the session. Otherwise it asks for the server password. `npx actual-mcp login --token <token>` saves a session token you already have, after checking it with the server.
+
+The session is saved as `mcp-session.json` in `ACTUAL_DATA_DIR` (default `~/.actual`), readable only by you, and the server uses it when neither `ACTUAL_SESSION_TOKEN` nor `ACTUAL_PASSWORD` is set. It is only used for the server URL it was created for. OpenID login needs a browser on the same machine, because Actual redirects back to `http://localhost`. If the saved session has expired when the server connects, tool calls fail with `Actual session expired — run "npx actual-mcp login"`; run it again and the running server picks up the new session without a restart. `npx actual-mcp logout` deletes the session on the Actual server and locally. Failed password attempts count toward Actual's lockout (5 per 15 minutes), so `login` never retries.
+
 Optional: OpenID servers (session token auth)
 
 If your Actual server uses OpenID login (for example Google) with `ACTUAL_OPENID_ENFORCE=true`, password login is disabled, so `ACTUAL_PASSWORD` can't be used. Instead, sign in to Actual in a browser and pass the resulting session token. It takes precedence over `ACTUAL_PASSWORD`.
