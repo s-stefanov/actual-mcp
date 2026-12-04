@@ -3,7 +3,7 @@
 // ----------------------------
 
 import { successWithJson, errorFromCatch } from '../../../utils/response.js';
-import { createCategory } from '../../../actual-api.js';
+import { createCategory, getCategoryGroups } from '../../../actual-api.js';
 
 export const schema = {
   name: 'create-category',
@@ -32,9 +32,18 @@ export async function handler(
       return errorFromCatch('name is required and must be a string');
     }
 
+    // The Actual API does not inherit is_income from the group (the UI does), so a
+    // category created inside an income group would otherwise be saved as an expense.
+    const groups = await getCategoryGroups();
+    const group = groups.find((g) => g.id === args.groupId);
+    if (!group) {
+      return errorFromCatch(`Category group not found: ${String(args.groupId)}`);
+    }
+
     const data: Record<string, unknown> = {
       name: args.name,
       group_id: args.groupId,
+      is_income: Boolean(group.is_income),
     };
 
     const id: string = await createCategory(data);
