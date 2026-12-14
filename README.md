@@ -74,6 +74,15 @@ The Actual Budget MCP Server allows you to interact with your personal financial
 - **`update-rule`** - Update an existing transaction rule
 - **`delete-rule`** - Delete a transaction rule
 
+#### Schedules
+
+- **`get-schedules`** - List schedules (recurring and one-off bills and income) with account, payee, category, amount, recurrence and next date; optionally the next N dates of each
+- **`create-schedule`** - Create a schedule: account, payee and category by ID or name, amount in integer cents (exact, approximate or a range), monthly/weekly/yearly recurrence (every N periods, month days including the last day, end date or occurrence count, weekend handling), auto-posting, and links to existing transactions
+- **`update-schedule`** - Change only the given fields of a schedule, including its category (`null` removes it) and transaction links
+- **`delete-schedule`** - Delete a schedule by ID. Only schedules created in the same MCP session can be deleted unless `allowPreexisting: true` is passed
+
+> `create-schedule`, `update-schedule` and `delete-schedule` are write tools (`--enable-write`) and take `dryRun: true` to return what would change without saving.
+
 ### Prompts
 
 - **`financial-insights`** - Generate insights and recommendations based on your financial data
@@ -334,7 +343,7 @@ npx @modelcontextprotocol/inspector node build/index.js
 
 ### E2E validation gate
 
-The end-to-end test suite (`vitest.e2e.config.ts`) spins up a real Actual Budget server in a Docker container (via Testcontainers), seeds a budget, and drives it through a real MCP client over stdio to verify accounts, transactions, categories, payees, rules, and imports actually persist. It requires Docker to be running locally.
+The end-to-end test suite (`vitest.e2e.config.ts`) spins up a real Actual Budget server in a Docker container (via Testcontainers), seeds a budget, and drives it through a real MCP client over stdio to verify accounts, transactions, categories, payees, rules, schedules, and imports actually persist. It requires Docker to be running locally.
 
 In CI, the `e2e-test` job in `.github/workflows/pr-validation.yml` only runs on release-please PRs (branch prefix `release-please--`) or when a PR is given the `run-e2e` label — it does not run on every PR by default, since it needs Docker and takes longer than the standard checks.
 
