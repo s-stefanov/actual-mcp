@@ -19,16 +19,28 @@ describe.skipIf(!ctx.syncId)('schedules (e2e)', () => {
   let mcp: McpClientHandle;
   let otherSession: McpClientHandle;
   let scheduleId = '';
+  let groceryTxnId = '';
 
   const schedules = async (args: Record<string, unknown> = {}): Promise<ScheduleView[]> => {
     const res = await mcp.callTool('get-schedules', args);
-    expect(res.isError).toBe(false);
+    expect(res.isError, res.text).toBe(false);
     return JSON.parse(res.text) as ScheduleView[];
   };
 
   beforeAll(async () => {
     mcp = await createMcpClient(ctx);
     otherSession = await createMcpClient(ctx);
+
+    // Reason: the shared seed helper stores addTransactions' literal "ok", not a transaction ID,
+    // so read the seeded grocery transaction's real ID from get-transactions' table (ID is column 1).
+    const txns = await mcp.callTool('get-transactions', {
+      accountId: ctx.ids.accounts['Checking'],
+      startDate: '2025-01-15',
+      endDate: '2025-01-15',
+    });
+    const row = txns.text.split('\n').find((line) => line.includes('Whole Foods'));
+    groceryTxnId = row?.split('|')[1]?.trim() ?? '';
+    expect(groceryTxnId, txns.text).not.toBe('');
   });
 
   afterAll(async () => {
@@ -51,7 +63,7 @@ describe.skipIf(!ctx.syncId)('schedules (e2e)', () => {
 
   it('create-schedule with dryRun saves nothing', async () => {
     const res = await mcp.callTool('create-schedule', { ...groceries, dryRun: true });
-    expect(res.isError).toBe(false);
+    expect(res.isError, res.text).toBe(false);
     expect(JSON.parse(res.text).wouldCreate.upcoming.length).toBeGreaterThan(0);
 
     expect((await schedules()).some((s) => s.name === groceries.name)).toBe(false);
@@ -60,9 +72,9 @@ describe.skipIf(!ctx.syncId)('schedules (e2e)', () => {
   it('create-schedule persists, with names resolved and a category, and links a transaction', async () => {
     const res = await mcp.callTool('create-schedule', {
       ...groceries,
-      linkTransactionIds: [ctx.ids.transactions['grocery-1']],
+      linkTransactionIds: [groceryTxnId],
     });
-    expect(res.isError).toBe(false);
+    expect(res.isError, res.text).toBe(false);
     scheduleId = JSON.parse(res.text).schedule.id;
 
     const found = (await schedules({ upcomingCount: 3 })).find((s) => s.id === scheduleId);
@@ -73,9 +85,9 @@ describe.skipIf(!ctx.syncId)('schedules (e2e)', () => {
     const again = await mcp.callTool('create-schedule', {
       ...groceries,
       name: 'E2E second link',
-      linkTransactionIds: [ctx.ids.transactions['grocery-1']],
+      linkTransactionIds: [groceryTxnId],
     });
-    expect(again.isError).toBe(true);
+    expect(again.isError, again.text).toBe(true);
     expect(again.text).toContain('Already linked');
   });
 
@@ -86,7 +98,7 @@ describe.skipIf(!ctx.syncId)('schedules (e2e)', () => {
       postsTransaction: true,
       category: null,
     });
-    expect(res.isError).toBe(false);
+    expect(res.isError, res.text).toBe(false);
 
     const found = (await schedules()).find((s) => s.id === scheduleId);
     expect(found).toMatchObject({
@@ -99,16 +111,16 @@ describe.skipIf(!ctx.syncId)('schedules (e2e)', () => {
 
   it('create-schedule rejects invalid input (failure path)', async () => {
     const res = await mcp.callTool('create-schedule', { ...groceries, name: 'E2E bad', amount: -85.5 });
-    expect(res.isError).toBe(true);
+    expect(res.isError, res.text).toBe(true);
   });
 
   it('delete-schedule refuses another session, then deletes in the creating session', async () => {
     const refused = await otherSession.callTool('delete-schedule', { id: scheduleId });
-    expect(refused.isError).toBe(true);
+    expect(refused.isError, refused.text).toBe(true);
     expect(refused.text).toContain('allowPreexisting');
 
     const res = await mcp.callTool('delete-schedule', { id: scheduleId });
-    expect(res.isError).toBe(false);
+    expect(res.isError, res.text).toBe(false);
     expect((await schedules({ includeCompleted: true })).some((s) => s.id === scheduleId)).toBe(false);
   });
 });
