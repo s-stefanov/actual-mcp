@@ -5,6 +5,7 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { error, errorFromCatch } from '../utils/response.js';
+import { createToolSessionContext } from './session-context.js';
 
 import * as balanceHistory from './balance-history/index.js';
 import * as getCustomReports from './custom-reports/get-custom-reports/index.js';
@@ -55,6 +56,10 @@ import * as resetBudgetHold from './budgets/reset-budget-hold/index.js';
 import * as createTransaction from './create-transaction/index.js';
 import * as importTransactions from './import-transactions/index.js';
 import * as runBankSync from './run-bank-sync/index.js';
+import * as getSchedules from './schedules/get-schedules/index.js';
+import * as createSchedule from './schedules/create-schedule/index.js';
+import * as updateSchedule from './schedules/update-schedule/index.js';
+import * as deleteSchedule from './schedules/delete-schedule/index.js';
 
 const readTools = [
   getTransactions,
@@ -74,6 +79,7 @@ const readTools = [
   getDashboards,
   getBudgetMonths,
   getBudgetMonth,
+  getSchedules,
 ];
 
 const writeTools = [
@@ -109,11 +115,16 @@ const writeTools = [
   setBudgetCarryover,
   holdBudgetForNextMonth,
   resetBudgetHold,
+  createSchedule,
+  updateSchedule,
+  deleteSchedule,
 ];
 
 export const setupTools = (server: Server, enableWrite: boolean): void => {
   // Selecting available tools based on permissions
   const allTools = enableWrite ? [...readTools, ...writeTools] : readTools;
+  // Reason: one context per Server instance, i.e. per client session (see session-context.ts).
+  const session = createToolSessionContext();
 
   /**
    * Handler for listing available tools
@@ -137,7 +148,7 @@ export const setupTools = (server: Server, enableWrite: boolean): void => {
       }
 
       // @ts-expect-error: Argument type is handled by Zod schema validation
-      return await tool.handler(args);
+      return await tool.handler(args, session);
     } catch (err) {
       console.error(`Error executing tool ${request.params.name}:`, err);
       return errorFromCatch(err);
