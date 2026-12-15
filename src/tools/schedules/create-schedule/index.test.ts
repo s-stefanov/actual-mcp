@@ -102,6 +102,7 @@ describe('create-schedule tool', () => {
     expect(body.dryRun).toBe(true);
     expect(body.wouldCreate).toMatchObject({ id: null, name: 'Mortgage', amount: -120000, amountOp: 'isapprox' });
     expect(body.wouldCreate.upcoming).toEqual(['2027-01-29', '2027-02-26']);
+    expect(body.wouldCreate.nextDate).toBe('2027-01-29');
   });
 
   it('creates a one-off schedule with a range and auto-posting, and links a transaction', async () => {

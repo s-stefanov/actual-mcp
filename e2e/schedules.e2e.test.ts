@@ -11,6 +11,7 @@ interface ScheduleView {
   amountRange?: { min: number; max: number };
   amountOp: string;
   postsTransaction: boolean;
+  nextDate: string | null;
   upcoming?: string[];
 }
 
@@ -20,6 +21,7 @@ describe.skipIf(!ctx.syncId)('schedules (e2e)', () => {
   let otherSession: McpClientHandle;
   let scheduleId = '';
   let groceryTxnId = '';
+  let previewNextDate: string | null = null;
 
   const schedules = async (args: Record<string, unknown> = {}): Promise<ScheduleView[]> => {
     const res = await mcp.callTool('get-schedules', args);
@@ -64,7 +66,9 @@ describe.skipIf(!ctx.syncId)('schedules (e2e)', () => {
   it('create-schedule with dryRun saves nothing', async () => {
     const res = await mcp.callTool('create-schedule', { ...groceries, dryRun: true });
     expect(res.isError, res.text).toBe(false);
-    expect(JSON.parse(res.text).wouldCreate.upcoming.length).toBeGreaterThan(0);
+    const wouldCreate = JSON.parse(res.text).wouldCreate as ScheduleView;
+    expect(wouldCreate.upcoming?.length).toBeGreaterThan(0);
+    previewNextDate = wouldCreate.nextDate;
 
     expect((await schedules()).some((s) => s.name === groceries.name)).toBe(false);
   });
@@ -80,6 +84,9 @@ describe.skipIf(!ctx.syncId)('schedules (e2e)', () => {
     const found = (await schedules({ upcomingCount: 3 })).find((s) => s.id === scheduleId);
     expect(found?.category?.id).toBe(ctx.ids.categories['Groceries']);
     expect(found?.upcoming).toHaveLength(3);
+    // The dry run's next date is the one Actual stores on create.
+    expect(previewNextDate).not.toBeNull();
+    expect(found?.nextDate).toBe(previewNextDate);
 
     // The link persisted: the same transaction cannot be linked to a second schedule.
     const again = await mcp.callTool('create-schedule', {
