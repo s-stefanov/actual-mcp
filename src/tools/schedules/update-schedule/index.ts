@@ -10,7 +10,7 @@ import { type ToolInput } from '../../../types.js';
 import { formatZodError, resolveAmount, scheduleFieldShape, toRecurConfig } from '../input-schema.js';
 import { checkLinkableTransactions } from '../link-transactions.js';
 import { loadReferenceData, resolveAccount, resolveReference } from '../resolve-references.js';
-import { categoryIdFromRule, toScheduleView, type ScheduleView } from '../schedule-view.js';
+import { categoryIdFromRule, previewNextDate, toScheduleView, type ScheduleView } from '../schedule-view.js';
 
 const UpdateScheduleArgsSchema = z
   .strictObject({
@@ -126,6 +126,10 @@ export async function handler(args: Record<string, unknown>): Promise<CallToolRe
       categoryId === undefined ? currentCategoryId : categoryId,
       refs
     );
+    // Reason: Actual recomputes the next date when the date changes, so the old one must not stay.
+    if (fields.date !== undefined) {
+      after.nextDate = await previewNextDate(fields.date);
+    }
     const changes = changedFields(before, after);
     if (changes.length === 0 && linkIds.length === 0) {
       return errorFromCatch('Nothing to update: every given field already has that value');

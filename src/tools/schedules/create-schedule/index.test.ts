@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('../../../actual-schedule-api.js', () => ({
+vi.mock('../../../actual-schedule-api.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../actual-schedule-api.js')>()),
   getSchedules: vi.fn(),
   createSchedule: vi.fn(),
   getUpcomingDates: vi.fn(),
@@ -77,6 +78,17 @@ describe('create-schedule tool', () => {
       category: { id: 'c1', name: 'Housing' },
       recurrence: { monthDays: [-1], weekend: 'before' },
     });
+  });
+
+  it('still reports success when re-reading the saved schedule fails', async () => {
+    const session = createToolSessionContext();
+    vi.mocked(getSchedules).mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('sync hiccup'));
+
+    const result = await handler(baseArgs, session);
+
+    expect(result.isError).toBeFalsy();
+    expect(session.createdScheduleIds.has('s-new')).toBe(true);
+    expect(JSON.parse(text(result)).schedule).toMatchObject({ id: 's-new', name: 'Mortgage' });
   });
 
   it('previews without saving on dryRun, with the next dates', async () => {

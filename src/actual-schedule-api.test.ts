@@ -7,7 +7,6 @@ vi.mock('@actual-app/api', () => ({
   updateSchedule: vi.fn(),
   deleteSchedule: vi.fn(),
   updateRule: vi.fn(),
-  updateTransaction: vi.fn(),
   aqlQuery: vi.fn(),
 }));
 
@@ -15,6 +14,33 @@ const fakeLib = {
   send: vi.fn(),
   q: vi.fn(),
 };
+
+/** In-memory transactions: transaction ID -> linked schedule ID. */
+const txnTable = new Map<string, string | null>();
+
+/** Makes the fake query/aqlQuery/send behave like Actual over txnTable. */
+function useFakeTransactions(failSend: (id: string, schedule: string | null) => Error | null = () => null): void {
+  fakeLib.q.mockImplementation(() => {
+    const query = { ids: [] as string[], filter: vi.fn(), select: vi.fn(), options: vi.fn() };
+    query.filter.mockImplementation((f: { id: { $oneof: string[] } }) => {
+      query.ids = f.id.$oneof;
+      return query;
+    });
+    query.select.mockReturnValue(query);
+    query.options.mockReturnValue(query);
+    return query;
+  });
+  vi.mocked(api.aqlQuery).mockImplementation((async (query: { ids: string[] }) => ({
+    data: query.ids.filter((id) => txnTable.has(id)).map((id) => ({ id, schedule: txnTable.get(id) ?? null })),
+  })) as never);
+  fakeLib.send.mockImplementation(async (name: string, args: { id: string; schedule: string | null }) => {
+    if (name !== 'transaction-update') return undefined;
+    const err = failSend(args.id, args.schedule);
+    if (err) throw err;
+    txnTable.set(args.id, args.schedule);
+    return {};
+  });
+}
 vi.mock('./integrations/actual/connection.js', () => ({
   getActualConnection: () => ({ run: (operation: (lib: unknown) => Promise<unknown>) => operation(fakeLib) }),
 }));
@@ -65,6 +91,10 @@ describe('actual-schedule-api', () => {
         actions: [{ op: 'set', field: 'notes', value: 'x' }],
       },
     ] as never);
+    txnTable.clear();
+    txnTable.set('t1', null);
+    txnTable.set('t2', null);
+    useFakeTransactions();
   });
 
   it('creates a schedule, replaces the category action and links transactions', async () => {
@@ -78,20 +108,68 @@ describe('actual-schedule-api', () => {
         { op: 'set', field: 'category', value: 'c1' },
       ],
     });
-    expect(api.updateTransaction).toHaveBeenCalledWith('t1', { schedule: 's1' });
+    expect(fakeLib.send).toHaveBeenCalledWith('transaction-update', { id: 't1', schedule: 's1' });
+    expect(txnTable.get('t1')).toBe('s1');
+  });
+
+  it('checks links again inside the queued create, before creating anything', async () => {
+    // Another call linked t1 after the tool's own check.
+    txnTable.set('t1', 'other');
+
+    await expect(createSchedule(newSchedule, { linkTransactionIds: ['t1'] })).rejects.toThrow(
+      'Already linked to another schedule: t1 (schedule other)'
+    );
+    expect(api.createSchedule).not.toHaveBeenCalled();
+    expect(txnTable.get('t1')).toBe('other');
+  });
+
+  it('fails when a link write does not stick', async () => {
+    fakeLib.send.mockResolvedValue({});
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(createSchedule(newSchedule, { linkTransactionIds: ['t1'] })).rejects.toThrow(
+      'Could not link transaction t1'
+    );
+    expect(api.deleteSchedule).toHaveBeenCalledWith('s1');
   });
 
   it('deletes the new schedule and unlinks transactions when a follow-up step fails', async () => {
-    vi.mocked(api.updateTransaction).mockResolvedValueOnce(undefined as never);
-    vi.mocked(api.updateTransaction).mockRejectedValueOnce(new Error('transaction locked'));
+    useFakeTransactions((id, schedule) => (id === 't2' && schedule ? new Error('transaction locked') : null));
     vi.spyOn(console, 'error').mockImplementation(() => {});
 
     await expect(createSchedule(newSchedule, { linkTransactionIds: ['t1', 't2'] })).rejects.toThrow(
-      'transaction locked'
+      /^transaction locked$/
     );
 
-    expect(api.updateTransaction).toHaveBeenCalledWith('t1', { schedule: null });
+    expect(fakeLib.send).toHaveBeenCalledWith('transaction-update', { id: 't1', schedule: null });
+    expect(txnTable.get('t1')).toBeNull();
     expect(api.deleteSchedule).toHaveBeenCalledWith('s1');
+  });
+
+  it('still deletes the schedule when an unlink fails, and names what was left behind', async () => {
+    useFakeTransactions((id, schedule) =>
+      (id === 't2' && schedule) || (id === 't1' && !schedule) ? new Error('locked') : null
+    );
+    vi.mocked(api.deleteSchedule).mockRejectedValueOnce(new Error('busy'));
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const failure = createSchedule(newSchedule, { linkTransactionIds: ['t1', 't2'] });
+
+    await expect(failure).rejects.toThrow('transaction t1 may still be linked to schedule s1');
+    await expect(failure).rejects.toThrow('schedule s1 was not deleted');
+    expect(api.deleteSchedule).toHaveBeenCalledWith('s1');
+  });
+
+  it('checks links again inside the queued update, allowing ones already on this schedule', async () => {
+    txnTable.set('t1', 'other');
+    await expect(updateSchedule('s1', { name: 'X' }, { linkTransactionIds: ['t1'] })).rejects.toThrow(
+      'Already linked to another schedule'
+    );
+    expect(api.updateSchedule).not.toHaveBeenCalled();
+
+    txnTable.set('t1', 's1');
+    await updateSchedule('s1', { name: 'X' }, { linkTransactionIds: ['t1'] });
+    expect(api.updateSchedule).toHaveBeenCalledWith('s1', { name: 'X' });
   });
 
   it('removes the category action and skips the field update when no fields change', async () => {
@@ -123,17 +201,11 @@ describe('actual-schedule-api', () => {
   });
 
   it('queries transactions by ID only when there are IDs', async () => {
+    vi.mocked(api.aqlQuery).mockClear();
     expect(await getTransactionsByIds([])).toEqual([]);
     expect(api.aqlQuery).not.toHaveBeenCalled();
 
-    const query = { filter: vi.fn(), select: vi.fn(), options: vi.fn() };
-    query.filter.mockReturnValue(query);
-    query.select.mockReturnValue(query);
-    query.options.mockReturnValue(query);
-    fakeLib.q.mockReturnValue(query);
-    vi.mocked(api.aqlQuery).mockResolvedValue({ data: [{ id: 't1' }] });
-
-    expect(await getTransactionsByIds(['t1'])).toEqual([{ id: 't1' }]);
-    expect(query.filter).toHaveBeenCalledWith({ id: { $oneof: ['t1'] } });
+    expect(await getTransactionsByIds(['t1', 'missing'])).toEqual([{ id: 't1', schedule: null }]);
+    expect(api.aqlQuery).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('../../../actual-schedule-api.js', () => ({
+vi.mock('../../../actual-schedule-api.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../actual-schedule-api.js')>()),
   getSchedules: vi.fn(),
   getScheduleRules: vi.fn(),
   getUpcomingDates: vi.fn(),

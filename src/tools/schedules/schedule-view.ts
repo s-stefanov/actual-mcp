@@ -119,20 +119,28 @@ export function localToday(now: Date = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+/** Options for {@link upcomingDates}. */
+export interface UpcomingDatesOptions {
+  /** Whether the schedule is completed (then there are no upcoming dates). */
+  completed?: boolean;
+  /** The next date Actual stored for the schedule, if it exists already. */
+  nextDate?: string | null;
+  /** Today, YYYY-MM-DD (injectable for tests). */
+  today?: string;
+}
+
 /**
  * Lists a schedule's next dates from today: the date itself for a one-off schedule that has not
  * passed, the next `count` occurrences for a repeating one, and nothing for a completed one.
  *
  * @param date - The schedule's date or recurrence
  * @param count - How many dates at most
- * @param completed - Whether the schedule is completed
- * @param today - Today, YYYY-MM-DD (injectable for tests)
+ * @param options - Completed flag, stored next date and today
  */
 export async function upcomingDates(
   date: APIScheduleEntity['date'],
   count: number,
-  completed: boolean,
-  today: string = localToday()
+  { completed = false, nextDate = null, today = localToday() }: UpcomingDatesOptions = {}
 ): Promise<string[]> {
   if (completed || count <= 0) {
     return [];
@@ -140,5 +148,28 @@ export async function upcomingDates(
   if (typeof date === 'string') {
     return date >= today ? [date] : [];
   }
-  return getUpcomingDates(date, count);
+  // Reason: Actual's handler takes raw occurrences from today and only then moves weekend dates.
+  // A date moved back ("before") can land before today, so fetch two extra and drop past ones.
+  // A date moved forward ("after") from the last two days is missed; the schedule's stored next
+  // date, which Actual computed earlier, still holds it, so add it back.
+  const fetched = await getUpcomingDates(date, count + 2);
+  const candidates = nextDate && nextDate >= today ? [nextDate, ...fetched] : fetched;
+  return [...new Set(candidates.filter((d) => d >= today))].sort().slice(0, count);
+}
+
+/**
+ * The next date Actual will store for a schedule date: the date itself for a one-off schedule,
+ * the first upcoming occurrence for a repeating one.
+ *
+ * @param date - The schedule's date or recurrence
+ * @param today - Today, YYYY-MM-DD (injectable for tests)
+ */
+export async function previewNextDate(
+  date: APIScheduleEntity['date'],
+  today: string = localToday()
+): Promise<string | null> {
+  if (typeof date === 'string') {
+    return date;
+  }
+  return (await upcomingDates(date, 1, { today }))[0] ?? null;
 }
