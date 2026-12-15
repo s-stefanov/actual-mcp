@@ -108,7 +108,7 @@ export async function handler(args: Record<string, unknown>, session?: ToolSessi
 
     if (input.dryRun) {
       const preview = toScheduleView(newSchedule, categoryId, refs);
-      preview.upcoming = await upcomingDates(newSchedule.date, PREVIEW_DATES, false);
+      preview.upcoming = await upcomingDates(newSchedule.date, PREVIEW_DATES);
       return successWithJson({ dryRun: true, wouldCreate: preview, wouldLinkTransactionIds: linkIds });
     }
 
@@ -118,7 +118,10 @@ export async function handler(args: Record<string, unknown>, session?: ToolSessi
     });
     session?.createdScheduleIds.add(id);
 
-    const created = (await getSchedules()).find((s) => s.id === id);
+    // Reason: the schedule is saved by now; a failed re-read must not turn that into an error.
+    const created = await getSchedules()
+      .then((all) => all.find((s) => s.id === id))
+      .catch(() => undefined);
     return successWithJson({
       message: `Created schedule "${input.name}" (${id})`,
       schedule: toScheduleView(created ?? { ...newSchedule, id }, categoryId, refs),

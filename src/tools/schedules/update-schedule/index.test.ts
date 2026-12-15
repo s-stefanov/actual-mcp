@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('../../../actual-schedule-api.js', () => ({
+vi.mock('../../../actual-schedule-api.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../actual-schedule-api.js')>()),
   getSchedules: vi.fn(),
   getScheduleRules: vi.fn(),
   updateSchedule: vi.fn(),
   getTransactionsByIds: vi.fn(),
+  getUpcomingDates: vi.fn(),
 }));
 vi.mock('../resolve-references.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../resolve-references.js')>()),
@@ -12,7 +14,13 @@ vi.mock('../resolve-references.js', async (importOriginal) => ({
 }));
 
 import type { RuleEntity } from '@actual-app/core/types/models';
-import { getScheduleRules, getSchedules, getTransactionsByIds, updateSchedule } from '../../../actual-schedule-api.js';
+import {
+  getScheduleRules,
+  getSchedules,
+  getTransactionsByIds,
+  getUpcomingDates,
+  updateSchedule,
+} from '../../../actual-schedule-api.js';
 import { loadReferenceData } from '../resolve-references.js';
 import { handler, schema } from './index.js';
 
@@ -83,7 +91,8 @@ describe('update-schedule tool', () => {
     expect(body.before.category).toEqual({ id: 'c1', name: 'Utilities' });
   });
 
-  it('previews without saving on dryRun', async () => {
+  it('previews without saving on dryRun, with the next date the new recurrence gives', async () => {
+    vi.mocked(getUpcomingDates).mockResolvedValue(['2099-01-31', '2099-02-28', '2099-03-31']);
     const result = await handler({
       id: 's1',
       recurrence: { frequency: 'monthly', start: '2027-01-31', monthDays: [-1] },
@@ -94,6 +103,8 @@ describe('update-schedule tool', () => {
     expect(updateSchedule).not.toHaveBeenCalled();
     expect(body).toMatchObject({ dryRun: true, changes: ['recurrence'] });
     expect(body.after.recurrence.monthDays).toEqual([-1]);
+    expect(body.after.nextDate).toBe('2099-01-31');
+    expect(body.before.nextDate).toBe(current.next_date);
   });
 
   it('removes the category with null and links transactions', async () => {

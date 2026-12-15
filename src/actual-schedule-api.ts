@@ -52,6 +52,26 @@ export function getScheduleRules(): Promise<Map<string, RuleEntity>> {
   });
 }
 
+/** The handle the connection passes to queued operations. */
+type ActualLib = Awaited<ReturnType<typeof api.init>>;
+
+/**
+ * Reads transactions by ID with raw calls, for use inside a queued operation.
+ */
+async function queryTransactions(actualLib: ActualLib, ids: string[]): Promise<LinkableTransaction[]> {
+  if (ids.length === 0) {
+    return [];
+  }
+  const result = (await api.aqlQuery(
+    actualLib
+      .q('transactions')
+      .filter({ id: { $oneof: ids } })
+      .select(['id', 'account', 'date', 'amount', 'payee', 'schedule'])
+      .options({ splits: 'all' })
+  )) as { data: LinkableTransaction[] };
+  return result.data ?? [];
+}
+
 /**
  * Reads transactions by ID (split children included), for linking checks.
  */
@@ -59,16 +79,63 @@ export function getTransactionsByIds(ids: string[]): Promise<LinkableTransaction
   if (ids.length === 0) {
     return Promise.resolve([]);
   }
-  return getActualConnection().run(async (actualLib) => {
-    const result = (await api.aqlQuery(
-      actualLib
-        .q('transactions')
-        .filter({ id: { $oneof: ids } })
-        .select(['id', 'account', 'date', 'amount', 'payee', 'schedule'])
-        .options({ splits: 'all' })
-    )) as { data: LinkableTransaction[] };
-    return result.data ?? [];
-  });
+  return getActualConnection().run((actualLib) => queryTransactions(actualLib, ids));
+}
+
+/**
+ * Says why transactions cannot be linked to a schedule: missing, or linked to another schedule.
+ *
+ * @param ids - Transaction IDs to link
+ * @param transactions - Those transactions as read from the budget
+ * @param scheduleId - The schedule they will be linked to (null for a schedule not created yet)
+ * @returns An error message, or null when every transaction can be linked
+ */
+export function findLinkProblem(
+  ids: string[],
+  transactions: LinkableTransaction[],
+  scheduleId: string | null
+): string | null {
+  const found = new Set(transactions.map((t) => t.id));
+  const missing = [...new Set(ids)].filter((id) => !found.has(id));
+  if (missing.length > 0) {
+    return `No transaction with ID ${missing.join(', ')}`;
+  }
+  const linkedElsewhere = transactions.filter((t) => t.schedule && t.schedule !== scheduleId);
+  if (linkedElsewhere.length > 0) {
+    const list = linkedElsewhere.map((t) => `${t.id} (schedule ${t.schedule})`).join(', ');
+    return `Already linked to another schedule: ${list}. Unlink it in Actual first.`;
+  }
+  return null;
+}
+
+/**
+ * Checks the links again inside the queued write.
+ *
+ * Reason: the tool checks links before queuing the write, so two calls could both see a transaction
+ * as free. Checking again here, where writes run one at a time, stops the second from taking it over.
+ */
+async function assertLinkable(actualLib: ActualLib, ids: string[], scheduleId: string | null): Promise<void> {
+  const problem = findLinkProblem(ids, await queryTransactions(actualLib, ids), scheduleId);
+  if (problem) {
+    throw new Error(problem);
+  }
+}
+
+/**
+ * Sets (or clears, with null) the schedule of each transaction, and confirms the write.
+ *
+ * Reason: in @actual-app/api 26.10.0, api.updateTransaction returns before its batch write finishes
+ * and drops that write's errors. The app's own "transaction-update" handler awaits the write, so a
+ * failure reaches the caller; reading the rows back confirms the change was saved.
+ */
+async function setTransactionSchedule(actualLib: ActualLib, ids: string[], scheduleId: string | null): Promise<void> {
+  for (const id of ids) {
+    await actualLib.send('transaction-update', { id, schedule: scheduleId } as never);
+  }
+  const notSaved = (await queryTransactions(actualLib, ids)).filter((t) => t.schedule !== scheduleId);
+  if (notSaved.length > 0) {
+    throw new Error(`Could not ${scheduleId ? 'link' : 'unlink'} transaction ${notSaved.map((t) => t.id).join(', ')}`);
+  }
 }
 
 /**
@@ -108,13 +175,11 @@ async function applyCategory(scheduleId: string, categoryId: string | null): Pro
 /**
  * Applies the category and transaction links that the public schedule API does not cover.
  */
-async function applyExtras(scheduleId: string, extras: ScheduleExtras): Promise<void> {
+async function applyExtras(actualLib: ActualLib, scheduleId: string, extras: ScheduleExtras): Promise<void> {
   if (extras.categoryId !== undefined) {
     await applyCategory(scheduleId, extras.categoryId);
   }
-  for (const transactionId of extras.linkTransactionIds ?? []) {
-    await api.updateTransaction(transactionId, { schedule: scheduleId });
-  }
+  await setTransactionSchedule(actualLib, extras.linkTransactionIds ?? [], scheduleId);
 }
 
 /**
@@ -126,13 +191,18 @@ async function applyExtras(scheduleId: string, extras: ScheduleExtras): Promise<
  * @returns The new schedule's ID
  */
 export function createSchedule(schedule: NewSchedule, extras: ScheduleExtras = {}): Promise<string> {
-  return getActualConnection().run(async () => {
+  return getActualConnection().run(async (actualLib) => {
+    const linkIds = extras.linkTransactionIds ?? [];
+    await assertLinkable(actualLib, linkIds, null);
     const id = await api.createSchedule(schedule as Omit<APIScheduleEntity, 'id'>);
     try {
-      await applyExtras(id, extras);
+      await applyExtras(actualLib, id, extras);
     } catch (err) {
-      await rollbackCreate(id, extras.linkTransactionIds ?? []);
-      throw err;
+      const leftovers = await rollbackCreate(actualLib, id, linkIds);
+      const message = err instanceof Error ? err.message : String(err);
+      throw leftovers.length > 0
+        ? new Error(`${message}. Undoing the create was incomplete: ${leftovers.join('; ')}`)
+        : err;
     }
     return id;
   });
@@ -140,16 +210,29 @@ export function createSchedule(schedule: NewSchedule, extras: ScheduleExtras = {
 
 /**
  * Undoes a partly applied create: unlinks transactions and deletes the schedule.
+ *
+ * Reason: each step is tried even if an earlier one fails, so a failed unlink does not leave
+ * the schedule behind.
+ *
+ * @returns What could not be undone (empty when the rollback worked)
  */
-async function rollbackCreate(id: string, linkedIds: string[]): Promise<void> {
-  try {
-    for (const transactionId of linkedIds) {
-      await api.updateTransaction(transactionId, { schedule: null } as never);
+async function rollbackCreate(actualLib: ActualLib, id: string, linkedIds: string[]): Promise<string[]> {
+  const leftovers: string[] = [];
+  for (const transactionId of linkedIds) {
+    try {
+      await setTransactionSchedule(actualLib, [transactionId], null);
+    } catch (unlinkErr) {
+      console.error(`Unlinking transaction ${transactionId} from schedule ${id} failed:`, unlinkErr);
+      leftovers.push(`transaction ${transactionId} may still be linked to schedule ${id}`);
     }
-    await api.deleteSchedule(id);
-  } catch (rollbackErr) {
-    console.error(`Rolling back schedule ${id} failed:`, rollbackErr);
   }
+  try {
+    await api.deleteSchedule(id);
+  } catch (deleteErr) {
+    console.error(`Deleting schedule ${id} during rollback failed:`, deleteErr);
+    leftovers.push(`schedule ${id} was not deleted`);
+  }
+  return leftovers;
 }
 
 /**
@@ -160,11 +243,12 @@ async function rollbackCreate(id: string, linkedIds: string[]): Promise<void> {
  * @param extras - Category and transaction links to apply
  */
 export function updateSchedule(id: string, fields: Partial<NewSchedule>, extras: ScheduleExtras = {}): Promise<void> {
-  return getActualConnection().run(async () => {
+  return getActualConnection().run(async (actualLib) => {
+    await assertLinkable(actualLib, extras.linkTransactionIds ?? [], id);
     if (Object.keys(fields).length > 0) {
       await api.updateSchedule(id, fields);
     }
-    await applyExtras(id, extras);
+    await applyExtras(actualLib, id, extras);
   });
 }
 

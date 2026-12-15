@@ -54,7 +54,10 @@ export async function handler(args: Record<string, unknown> = {}): Promise<CallT
       }
       const view = toScheduleView(schedule, categoryIdFromRule(rules.get(String(schedule.rule))), refs);
       if (upcomingCount > 0) {
-        view.upcoming = await upcomingDates(schedule.date, upcomingCount, schedule.completed === true);
+        view.upcoming = await upcomingDates(schedule.date, upcomingCount, {
+          completed: schedule.completed === true,
+          nextDate: schedule.next_date,
+        });
       }
       views.push(view);
     }

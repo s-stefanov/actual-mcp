@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
-vi.mock('../../actual-schedule-api.js', () => ({
+vi.mock('../../actual-schedule-api.js', async (importOriginal) => ({
+  // Reason: keep the real findLinkProblem; only the budget read is faked.
+  ...(await importOriginal<typeof import('../../actual-schedule-api.js')>()),
   getTransactionsByIds: vi.fn(),
 }));
 

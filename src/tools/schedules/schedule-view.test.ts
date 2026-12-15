@@ -6,7 +6,14 @@ vi.mock('../../actual-schedule-api.js', () => ({
 
 import { getUpcomingDates } from '../../actual-schedule-api.js';
 import type { RuleEntity } from '@actual-app/core/types/models';
-import { categoryIdFromRule, fromRecurConfig, localToday, toScheduleView, upcomingDates } from './schedule-view.js';
+import {
+  categoryIdFromRule,
+  fromRecurConfig,
+  localToday,
+  previewNextDate,
+  toScheduleView,
+  upcomingDates,
+} from './schedule-view.js';
 import type { ReferenceData } from './resolve-references.js';
 
 const refs: ReferenceData = {
@@ -119,22 +126,66 @@ describe('upcomingDates', () => {
     vi.clearAllMocks();
   });
 
-  it('asks Actual for the next dates of a recurrence', async () => {
-    vi.mocked(getUpcomingDates).mockResolvedValue(['2027-01-31', '2027-02-28']);
+  it('asks Actual for the next dates of a recurrence, with two spare', async () => {
+    vi.mocked(getUpcomingDates).mockResolvedValue(['2027-01-31', '2027-02-28', '2027-03-31', '2027-04-30']);
     const config = { frequency: 'monthly' as const, start: '2027-01-31' };
 
-    expect(await upcomingDates(config, 2, false)).toEqual(['2027-01-31', '2027-02-28']);
-    expect(getUpcomingDates).toHaveBeenCalledWith(config, 2);
+    expect(await upcomingDates(config, 2, { today: '2027-01-01' })).toEqual(['2027-01-31', '2027-02-28']);
+    expect(getUpcomingDates).toHaveBeenCalledWith(config, 4);
+  });
+
+  it('drops a date moved back before today by the weekend rule', async () => {
+    // Saturday 2027-01-02 moved back ("before") to Friday 2027-01-01, asked on that Saturday.
+    vi.mocked(getUpcomingDates).mockResolvedValue(['2027-01-01', '2027-01-08', '2027-01-15']);
+    const config = {
+      frequency: 'weekly' as const,
+      start: '2027-01-02',
+      skipWeekend: true,
+      weekendSolveMode: 'before' as const,
+    };
+
+    expect(await upcomingDates(config, 2, { today: '2027-01-02' })).toEqual(['2027-01-08', '2027-01-15']);
+  });
+
+  it('adds back the stored next date that a forward weekend move hides', async () => {
+    // Sunday 2027-01-03 moved forward ("after") to Monday 2027-01-04, asked on that Monday:
+    // Actual's handler starts at the 4th and skips it, the stored next date still has it.
+    vi.mocked(getUpcomingDates).mockResolvedValue(['2027-01-11', '2027-01-18', '2027-01-25']);
+    const config = {
+      frequency: 'weekly' as const,
+      start: '2027-01-03',
+      skipWeekend: true,
+      weekendSolveMode: 'after' as const,
+    };
+
+    expect(await upcomingDates(config, 2, { today: '2027-01-04', nextDate: '2027-01-04' })).toEqual([
+      '2027-01-04',
+      '2027-01-11',
+    ]);
+    // A stored next date in the past is ignored.
+    expect(await upcomingDates(config, 1, { today: '2027-01-05', nextDate: '2027-01-04' })).toEqual(['2027-01-11']);
   });
 
   it('lists a one-off date only while it has not passed', async () => {
-    expect(await upcomingDates('2027-01-10', 3, false, '2027-01-10')).toEqual(['2027-01-10']);
-    expect(await upcomingDates('2027-01-09', 3, false, '2027-01-10')).toEqual([]);
+    expect(await upcomingDates('2027-01-10', 3, { today: '2027-01-10' })).toEqual(['2027-01-10']);
+    expect(await upcomingDates('2027-01-09', 3, { today: '2027-01-10' })).toEqual([]);
   });
 
   it('lists nothing for a completed schedule', async () => {
-    expect(await upcomingDates({ frequency: 'monthly', start: '2027-01-01' }, 3, true)).toEqual([]);
+    expect(await upcomingDates({ frequency: 'monthly', start: '2027-01-01' }, 3, { completed: true })).toEqual([]);
     expect(getUpcomingDates).not.toHaveBeenCalled();
+  });
+});
+
+describe('previewNextDate', () => {
+  it('uses a one-off date as is, and the first upcoming date of a recurrence', async () => {
+    expect(await previewNextDate('2027-02-01')).toBe('2027-02-01');
+
+    vi.mocked(getUpcomingDates).mockResolvedValue(['2027-03-01', '2027-04-01']);
+    expect(await previewNextDate({ frequency: 'monthly', start: '2027-03-01' }, '2027-01-01')).toBe('2027-03-01');
+
+    vi.mocked(getUpcomingDates).mockResolvedValue([]);
+    expect(await previewNextDate({ frequency: 'monthly', start: '2020-01-01' }, '2027-01-01')).toBeNull();
   });
 });
 
