@@ -11,6 +11,7 @@ import {
   fromRecurConfig,
   localToday,
   previewNextDate,
+  sameConditionValue,
   toScheduleView,
   upcomingDates,
 } from './schedule-view.js';
@@ -166,6 +167,45 @@ describe('upcomingDates', () => {
     expect(await upcomingDates(config, 1, { today: '2027-01-05', nextDate: '2027-01-04' })).toEqual(['2027-01-11']);
   });
 
+  it('fetches more when weekend moves merge dates, until the count is reached', async () => {
+    // Daily from Saturday 2027-01-09 with "after": Sat, Sun and Mon all become Monday the 11th.
+    const shiftAfter = (iso: string): string => {
+      const d = new Date(`${iso}T00:00:00Z`);
+      const add = d.getUTCDay() === 6 ? 2 : d.getUTCDay() === 0 ? 1 : 0;
+      d.setUTCDate(d.getUTCDate() + add);
+      return d.toISOString().slice(0, 10);
+    };
+    vi.mocked(getUpcomingDates).mockImplementation(async (_config, n) =>
+      Array.from({ length: n }, (_, i) => shiftAfter(new Date(Date.UTC(2027, 0, 9 + i)).toISOString().slice(0, 10)))
+    );
+    const config = {
+      frequency: 'daily' as const,
+      start: '2027-01-09',
+      skipWeekend: true,
+      weekendSolveMode: 'after' as const,
+    };
+
+    const dates = await upcomingDates(config, 12, { today: '2027-01-09' });
+
+    expect(dates).toHaveLength(12);
+    expect(dates.slice(0, 3)).toEqual(['2027-01-11', '2027-01-12', '2027-01-13']);
+    expect(new Set(dates).size).toBe(12);
+    expect(vi.mocked(getUpcomingDates).mock.calls.map((call) => call[1])).toEqual([14, 28]);
+  });
+
+  it('stops when the recurrence runs out', async () => {
+    vi.mocked(getUpcomingDates).mockResolvedValue(['2027-01-11', '2027-01-11']);
+    const config = {
+      frequency: 'daily' as const,
+      start: '2027-01-09',
+      endMode: 'after_n_occurrences' as const,
+      endOccurrences: 2,
+    };
+
+    expect(await upcomingDates(config, 5, { today: '2027-01-01' })).toEqual(['2027-01-11']);
+    expect(getUpcomingDates).toHaveBeenCalledTimes(1);
+  });
+
   it('lists a one-off date only while it has not passed', async () => {
     expect(await upcomingDates('2027-01-10', 3, { today: '2027-01-10' })).toEqual(['2027-01-10']);
     expect(await upcomingDates('2027-01-09', 3, { today: '2027-01-10' })).toEqual([]);
@@ -178,14 +218,33 @@ describe('upcomingDates', () => {
 });
 
 describe('previewNextDate', () => {
-  it('uses a one-off date as is, and the first upcoming date of a recurrence', async () => {
+  it('uses a one-off date as is, and the first date Actual gives a recurrence', async () => {
     expect(await previewNextDate('2027-02-01')).toBe('2027-02-01');
 
-    vi.mocked(getUpcomingDates).mockResolvedValue(['2027-03-01', '2027-04-01']);
-    expect(await previewNextDate({ frequency: 'monthly', start: '2027-03-01' }, '2027-01-01')).toBe('2027-03-01');
+    vi.mocked(getUpcomingDates).mockResolvedValue(['2027-03-01']);
+    expect(await previewNextDate({ frequency: 'monthly', start: '2027-03-01' })).toBe('2027-03-01');
+    expect(getUpcomingDates).toHaveBeenLastCalledWith({ frequency: 'monthly', start: '2027-03-01' }, 1);
+  });
 
+  it('keeps a date moved back before today, as Actual stores it', async () => {
+    // Asked on Saturday 2027-01-02: Sunday the 3rd moves back to Friday the 1st.
+    vi.mocked(getUpcomingDates).mockResolvedValue(['2027-01-01']);
+    expect(await previewNextDate({ frequency: 'monthly', start: '2027-01-03' })).toBe('2027-01-01');
+  });
+
+  it('gives null when the recurrence has no occurrence left', async () => {
     vi.mocked(getUpcomingDates).mockResolvedValue([]);
-    expect(await previewNextDate({ frequency: 'monthly', start: '2020-01-01' }, '2027-01-01')).toBeNull();
+    expect(await previewNextDate({ frequency: 'monthly', start: '2020-01-01' })).toBeNull();
+  });
+});
+
+describe('sameConditionValue', () => {
+  it('compares deeply and ignores key order', () => {
+    expect(sameConditionValue({ a: 1, b: [{ c: 2, d: 3 }] }, { b: [{ d: 3, c: 2 }], a: 1 })).toBe(true);
+    expect(sameConditionValue({ a: 1 }, { a: 1, b: undefined })).toBe(false);
+    expect(sameConditionValue([1, 2], [2, 1])).toBe(false);
+    expect(sameConditionValue('2027-01-01', '2027-01-01')).toBe(true);
+    expect(sameConditionValue(null, {})).toBe(false);
   });
 });
 

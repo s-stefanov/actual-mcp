@@ -149,27 +149,69 @@ export async function upcomingDates(
     return date >= today ? [date] : [];
   }
   // Reason: Actual's handler takes raw occurrences from today and only then moves weekend dates.
-  // A date moved back ("before") can land before today, so fetch two extra and drop past ones.
-  // A date moved forward ("after") from the last two days is missed; the schedule's stored next
-  // date, which Actual computed earlier, still holds it, so add it back.
-  const fetched = await getUpcomingDates(date, count + 2);
-  const candidates = nextDate && nextDate >= today ? [nextDate, ...fetched] : fetched;
-  return [...new Set(candidates.filter((d) => d >= today))].sort().slice(0, count);
+  // A date moved back ("before") can land before today, so past ones are dropped. A date moved
+  // forward ("after") from the last two days is missed; the schedule's stored next date, which
+  // Actual computed earlier, still holds it, so it is added back. Moves can also merge dates
+  // (Saturday, Sunday and Monday all become Monday), so fetch more until enough are left.
+  let fetchCount = count + 2;
+  for (;;) {
+    const fetched = await getUpcomingDates(date, fetchCount);
+    const candidates = nextDate && nextDate >= today ? [nextDate, ...fetched] : fetched;
+    const dates = [...new Set(candidates.filter((d) => d >= today))].sort();
+    const exhausted = fetched.length < fetchCount;
+    if (dates.length >= count || exhausted || fetchCount >= MAX_FETCH) {
+      return dates.slice(0, count);
+    }
+    fetchCount = Math.min(fetchCount * 2, MAX_FETCH);
+  }
 }
 
+/** Upper bound on raw occurrences fetched for one upcoming-dates call. */
+const MAX_FETCH = 500;
+
 /**
- * The next date Actual will store for a schedule date: the date itself for a one-off schedule,
- * the first upcoming occurrence for a repeating one.
+ * The next date Actual stores when a schedule's date is set: the date itself for a one-off schedule;
+ * for a repeating one, the first occurrence from today after the weekend move (which, like
+ * Actual's getNextDate, may land just before today).
  *
  * @param date - The schedule's date or recurrence
- * @param today - Today, YYYY-MM-DD (injectable for tests)
+ * @returns The date, or null when the recurrence has no occurrence left (Actual then falls back
+ *   to the last occurrence, which the handler cannot list)
  */
-export async function previewNextDate(
-  date: APIScheduleEntity['date'],
-  today: string = localToday()
-): Promise<string | null> {
+export async function previewNextDate(date: APIScheduleEntity['date']): Promise<string | null> {
   if (typeof date === 'string') {
     return date;
   }
-  return (await upcomingDates(date, 1, { today }))[0] ?? null;
+  return (await getUpcomingDates(date, 1))[0] ?? null;
+}
+
+/**
+ * Compares two condition values the way Actual does: deep equality, ignoring key order.
+ *
+ * @returns Whether both values are the same
+ */
+export function sameConditionValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (left == null || right == null) return false;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return (
+      Array.isArray(left) &&
+      Array.isArray(right) &&
+      left.length === right.length &&
+      left.every((value, index) => sameConditionValue(value, right[index]))
+    );
+  }
+  if (typeof left === 'object' && typeof right === 'object') {
+    const leftKeys = Object.keys(left).sort();
+    const rightKeys = Object.keys(right).sort();
+    return (
+      leftKeys.length === rightKeys.length &&
+      leftKeys.every(
+        (key, index) =>
+          key === rightKeys[index] &&
+          sameConditionValue((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key])
+      )
+    );
+  }
+  return false;
 }

@@ -34,7 +34,15 @@ const current = {
   payee: 'p1',
   amount: -4550,
   amountOp: 'isapprox' as const,
-  date: { frequency: 'monthly' as const, interval: 1, start: '2027-01-03', endMode: 'never' as const },
+  // Reason: shaped as the tool stores a recurrence, so repeating it compares equal.
+  date: {
+    frequency: 'monthly' as const,
+    interval: 1,
+    start: '2027-01-03',
+    endMode: 'never' as const,
+    skipWeekend: false,
+    weekendSolveMode: 'after' as const,
+  },
   next_date: '2027-01-03',
   completed: false,
   posts_transaction: false,
@@ -105,6 +113,31 @@ describe('update-schedule tool', () => {
     expect(body.after.recurrence.monthDays).toEqual([-1]);
     expect(body.after.nextDate).toBe('2099-01-31');
     expect(body.before.nextDate).toBe(current.next_date);
+  });
+
+  it('keeps an overdue next date when the recurrence is repeated unchanged', async () => {
+    vi.mocked(getSchedules).mockResolvedValue([{ ...current, next_date: '2026-11-03' }]);
+
+    const result = await handler({
+      id: 's1',
+      name: 'Fibre',
+      recurrence: { frequency: 'monthly', start: '2027-01-03' },
+      dryRun: true,
+    });
+    const body = JSON.parse(text(result));
+
+    expect(getUpcomingDates).not.toHaveBeenCalled();
+    expect(body.after.nextDate).toBe('2026-11-03');
+  });
+
+  it('recomputes the next date when only the account changes', async () => {
+    vi.mocked(getUpcomingDates).mockResolvedValue(['2099-01-03']);
+
+    const result = await handler({ id: 's1', account: 'Savings', dryRun: true });
+    const body = JSON.parse(text(result));
+
+    expect(getUpcomingDates).toHaveBeenCalledWith(current.date, 1);
+    expect(body.after.nextDate).toBe('2099-01-03');
   });
 
   it('removes the category with null and links transactions', async () => {
