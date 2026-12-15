@@ -11,7 +11,7 @@ import type { ToolSessionContext } from '../../session-context.js';
 import { formatZodError, resolveAmount, scheduleFieldShape, toRecurConfig } from '../input-schema.js';
 import { checkLinkableTransactions } from '../link-transactions.js';
 import { loadReferenceData, resolveAccount, resolveReference } from '../resolve-references.js';
-import { toScheduleView, upcomingDates } from '../schedule-view.js';
+import { previewNextDate, toScheduleView, upcomingDates } from '../schedule-view.js';
 
 const PREVIEW_DATES = 5;
 
@@ -109,6 +109,7 @@ export async function handler(args: Record<string, unknown>, session?: ToolSessi
     if (input.dryRun) {
       const preview = toScheduleView(newSchedule, categoryId, refs);
       preview.upcoming = await upcomingDates(newSchedule.date, PREVIEW_DATES);
+      preview.nextDate = await previewNextDate(newSchedule.date);
       return successWithJson({ dryRun: true, wouldCreate: preview, wouldLinkTransactionIds: linkIds });
     }
 
