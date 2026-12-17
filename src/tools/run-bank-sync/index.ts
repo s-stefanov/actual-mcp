@@ -34,12 +34,10 @@ export async function handler(args: RunBankSyncArgs): Promise<CallToolResult> {
     const validatedArgs = RunBankSyncArgsSchema.parse(args);
     const { accountId } = validatedArgs;
 
-    // API handles all sync logic natively:
-    // - specific ID → sync that account
-    // - "onbudget" → sync on-budget accounts
-    // - "offbudget" → sync off-budget accounts
-    // - undefined → sync ALL linked accounts
-    await runBankSync(accountId);
+    const { accountsSynced, newTransactions, matchedTransactions } = await runBankSync(accountId);
+    if (accountsSynced === 0) {
+      return success('No accounts are linked to a bank; nothing was synced.');
+    }
 
     // Build user-friendly response
     let message: string;
@@ -50,10 +48,13 @@ export async function handler(args: RunBankSyncArgs): Promise<CallToolResult> {
     } else if (accountId === 'offbudget') {
       message = 'Bank sync completed for all off-budget linked accounts.';
     } else {
-      message = `Bank sync completed for account: ${accountId}`;
+      message = `Bank sync completed for account: ${accountId}.`;
     }
 
-    return success(message);
+    return success(
+      `${message} Accounts synced: ${accountsSynced}. ` +
+        `New transactions: ${newTransactions}. Matched existing transactions: ${matchedTransactions}.`
+    );
   } catch (err) {
     return errorFromCatch(err);
   }

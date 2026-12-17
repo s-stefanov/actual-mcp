@@ -25,9 +25,28 @@ describe('run-bank-sync tool', () => {
   });
 
   describe('handler - happy path', () => {
-    it('should sync specific account when accountId provided', async () => {
-      vi.mocked(runBankSync).mockResolvedValue(undefined);
+    beforeEach(() => {
+      vi.mocked(runBankSync).mockResolvedValue({ accountsSynced: 7, newTransactions: 3, matchedTransactions: 2 });
+    });
 
+    it('should report what the sync did', async () => {
+      const result = await handler({ accountId: 'onbudget' });
+
+      expect((result.content[0] as { text: string }).text).toContain(
+        'Accounts synced: 7. New transactions: 3. Matched existing transactions: 2.'
+      );
+    });
+
+    it('should not claim a sync when no accounts are linked', async () => {
+      vi.mocked(runBankSync).mockResolvedValue({ accountsSynced: 0, newTransactions: 0, matchedTransactions: 0 });
+
+      const result = await handler({});
+
+      expect(result.isError).not.toBe(true);
+      expect((result.content[0] as { text: string }).text).toContain('nothing was synced');
+    });
+
+    it('should sync specific account when accountId provided', async () => {
       const result = await handler({ accountId: 'acc-123' });
 
       expect(runBankSync).toHaveBeenCalledWith('acc-123');
@@ -36,8 +55,6 @@ describe('run-bank-sync tool', () => {
     });
 
     it('should sync all accounts when no accountId provided', async () => {
-      vi.mocked(runBankSync).mockResolvedValue(undefined);
-
       const result = await handler({});
 
       expect(runBankSync).toHaveBeenCalledWith(undefined);
@@ -46,8 +63,6 @@ describe('run-bank-sync tool', () => {
     });
 
     it('should sync onbudget accounts with special value', async () => {
-      vi.mocked(runBankSync).mockResolvedValue(undefined);
-
       const result = await handler({ accountId: 'onbudget' });
 
       expect(runBankSync).toHaveBeenCalledWith('onbudget');
@@ -55,8 +70,6 @@ describe('run-bank-sync tool', () => {
     });
 
     it('should sync offbudget accounts with special value', async () => {
-      vi.mocked(runBankSync).mockResolvedValue(undefined);
-
       const result = await handler({ accountId: 'offbudget' });
 
       expect(runBankSync).toHaveBeenCalledWith('offbudget');

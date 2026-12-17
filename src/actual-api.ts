@@ -220,11 +220,73 @@ export function deleteTransaction(id: string): Promise<unknown> {
   return getActualConnection().run(() => api.deleteTransaction(id));
 }
 
+/** What a bank sync did, so callers can tell "nothing new" from "nothing synced". */
+export interface BankSyncSummary {
+  accountsSynced: number;
+  newTransactions: number;
+  matchedTransactions: number;
+}
+
 /**
- * Runs bank synchronization for one account or all linked accounts.
+ * Runs bank synchronization for one account, a group, or all linked accounts.
+ *
+ * @param target - An account ID, "onbudget", "offbudget", or undefined for all linked accounts.
+ * @returns Counts of the accounts synced and the transactions added or matched.
+ * @throws If a requested account or group has no open, bank-linked account, or if any account fails.
  */
-export function runBankSync(accountId?: string): Promise<void> {
-  return getActualConnection().run(() => api.runBankSync(accountId ? { accountId } : undefined));
+export function runBankSync(target?: string): Promise<BankSyncSummary> {
+  return getActualConnection().run(async (actualLib) => {
+    const accounts = await actualLib.send('accounts-get');
+    const linked = accounts.filter((account) => !account.closed && account.account_id && account.bankId);
+    const isGroup = target === 'onbudget' || target === 'offbudget';
+
+    let selected = linked;
+    if (isGroup) {
+      selected = linked.filter((account) => Boolean(account.offbudget) === (target === 'offbudget'));
+    } else if (target) {
+      selected = linked.filter((account) => account.id === target);
+    }
+
+    if (selected.length === 0) {
+      if (!target) return { accountsSynced: 0, newTransactions: 0, matchedTransactions: 0 };
+      // Reason: Actual silently succeeds when no account matches, which reads as a completed sync.
+      throw new Error(
+        isGroup
+          ? `No open ${target} accounts are linked to a bank; nothing was synced.`
+          : `Account ${target} was not found, is closed, or is not linked to a bank; nothing was synced.`
+      );
+    }
+
+    // Reason: api.runBankSync() treats "onbudget"/"offbudget" as literal account IDs and returns no
+    // counts, so this calls the handlers behind it. Like Actual, it syncs SimpleFIN accounts in one
+    // batch to save request quota, except when a single account was asked for.
+    const isSingle = Boolean(target) && !isGroup;
+    const isBatched = (account: (typeof selected)[number]): boolean =>
+      !isSingle && account.account_sync_source === 'simpleFin';
+    const simpleFinIds = selected.filter((a) => isBatched(a)).map((a) => a.id);
+    const otherIds = selected.filter((a) => !isBatched(a)).map((a) => a.id);
+    const results = [];
+    if (simpleFinIds.length > 0) {
+      const batch = await actualLib.send('simplefin-batch-sync', { ids: simpleFinIds });
+      results.push(...batch.map((entry) => entry.res));
+    }
+    // Reason: an empty ids list means "every account" to this handler.
+    if (otherIds.length > 0) {
+      results.push(await actualLib.send('accounts-bank-sync', { ids: otherIds }));
+    }
+
+    const errors = results.flatMap((result) => result.errors).filter((error) => error != null);
+    if (errors.length > 0) {
+      // Reason: a failed batch repeats the same message for every account.
+      const messages = new Set(errors.map((error) => error.message || 'Unknown bank sync error'));
+      throw new Error([...messages].join(' '));
+    }
+    return {
+      accountsSynced: selected.length,
+      newTransactions: results.reduce((sum, result) => sum + result.newTransactions.length, 0),
+      matchedTransactions: results.reduce((sum, result) => sum + result.matchedTransactions.length, 0),
+    };
+  });
 }
 
 /**
