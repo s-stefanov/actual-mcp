@@ -13,7 +13,9 @@ import { textContent } from '../../../utils/response.js';
 describe('add-dashboard-widget handler', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(getDashboardPages).mockResolvedValue([{ id: 'page-1', name: 'Default', tombstone: false }]);
+    vi.mocked(getDashboardPages).mockResolvedValue([
+      { id: 'page-1', name: 'Default', sort_order: 0, tombstone: false },
+    ]);
     vi.mocked(addDashboardWidget).mockResolvedValue(undefined);
   });
 

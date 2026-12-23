@@ -7,6 +7,8 @@ vi.mock('../../actual-api.js', () => ({
 
 import { runBankSync } from '../../actual-api.js';
 
+const syncResult = { newTransactions: ['t1', 't2'], matchedTransactions: ['t3'], updatedAccounts: ['acc-123'] };
+
 describe('run-bank-sync tool', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -26,17 +28,20 @@ describe('run-bank-sync tool', () => {
 
   describe('handler - happy path', () => {
     it('should sync specific account when accountId provided', async () => {
-      vi.mocked(runBankSync).mockResolvedValue(undefined);
+      vi.mocked(runBankSync).mockResolvedValue(syncResult);
 
       const result = await handler({ accountId: 'acc-123' });
 
       expect(runBankSync).toHaveBeenCalledWith('acc-123');
+      expect((result.content[0] as { text: string }).text).toContain(
+        'New transactions: 2, matched: 1, accounts updated: 1'
+      );
       expect(result.content[0]).toHaveProperty('text');
       expect((result.content[0] as { text: string }).text).toContain('acc-123');
     });
 
     it('should sync all accounts when no accountId provided', async () => {
-      vi.mocked(runBankSync).mockResolvedValue(undefined);
+      vi.mocked(runBankSync).mockResolvedValue(syncResult);
 
       const result = await handler({});
 
@@ -46,7 +51,7 @@ describe('run-bank-sync tool', () => {
     });
 
     it('should sync onbudget accounts with special value', async () => {
-      vi.mocked(runBankSync).mockResolvedValue(undefined);
+      vi.mocked(runBankSync).mockResolvedValue(syncResult);
 
       const result = await handler({ accountId: 'onbudget' });
 
@@ -55,7 +60,7 @@ describe('run-bank-sync tool', () => {
     });
 
     it('should sync offbudget accounts with special value', async () => {
-      vi.mocked(runBankSync).mockResolvedValue(undefined);
+      vi.mocked(runBankSync).mockResolvedValue(syncResult);
 
       const result = await handler({ accountId: 'offbudget' });
 

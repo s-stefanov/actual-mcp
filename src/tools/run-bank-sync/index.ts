@@ -39,7 +39,7 @@ export async function handler(args: RunBankSyncArgs): Promise<CallToolResult> {
     // - "onbudget" → sync on-budget accounts
     // - "offbudget" → sync off-budget accounts
     // - undefined → sync ALL linked accounts
-    await runBankSync(accountId);
+    const { newTransactions, matchedTransactions, updatedAccounts } = await runBankSync(accountId);
 
     // Build user-friendly response
     let message: string;
@@ -53,7 +53,10 @@ export async function handler(args: RunBankSyncArgs): Promise<CallToolResult> {
       message = `Bank sync completed for account: ${accountId}`;
     }
 
-    return success(message);
+    return success(
+      `${message} New transactions: ${newTransactions.length}, matched: ${matchedTransactions.length}, ` +
+        `accounts updated: ${updatedAccounts.length}.`
+    );
   } catch (err) {
     return errorFromCatch(err);
   }
