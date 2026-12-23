@@ -33,6 +33,26 @@ export function buildInitConfig(dataDir: string): InitConfig {
   return { dataDir, serverURL, password: process.env.ACTUAL_PASSWORD ?? '' };
 }
 
+/**
+ * Open a budget already stored in the data directory. `api.downloadBudget()` syncs with
+ * the server, so it cannot be used when no server URL is configured.
+ *
+ * `ACTUAL_BUDGET_SYNC_ID` may hold the budget's sync ID, cloud file ID or local ID.
+ * Without it, the first budget is used.
+ *
+ * @param budgets - Budgets returned by `api.getBudgets()`
+ * @param dataDir - Local directory for budget data, for the error message
+ */
+async function loadLocalBudget(budgets: BudgetFile[], dataDir: string): Promise<void> {
+  const wanted = process.env.ACTUAL_BUDGET_SYNC_ID;
+  const budget = wanted ? budgets.find((b) => [b.groupId, b.cloudFileId, b.id].includes(wanted)) : budgets[0];
+  if (!budget?.id) {
+    throw new Error(`Budget "${wanted ?? budget?.name}" not found in ${dataDir}.`);
+  }
+  console.error(`Loading local budget: ${budget.id}`);
+  await api.loadBudget(budget.id);
+}
+
 type ConnectionState = 'idle' | 'initializing' | 'ready' | 'closing' | 'closed' | 'failed';
 type ActualApi = Awaited<ReturnType<typeof api.init>>;
 type InitConfig = NonNullable<Parameters<typeof api.init>[0]>;
@@ -131,7 +151,8 @@ export class ActualConnection {
    */
   private syncIfStale(): Promise<void> {
     const ttl = this.syncTtlMs();
-    if (ttl < 0) return Promise.resolve();
+    // Reason: without a server URL the budget is local only, so there is nothing to sync with.
+    if (ttl < 0 || !process.env.ACTUAL_SERVER_URL) return Promise.resolve();
     if (Date.now() - this.lastSyncAt < ttl) return Promise.resolve();
     if (this.inflightSync) return this.inflightSync;
 
@@ -196,14 +217,18 @@ export class ActualConnection {
         throw new Error('No budgets found. Please create a budget in Actual first.');
       }
 
-      const budgetId: string = process.env.ACTUAL_BUDGET_SYNC_ID || budgets[0].cloudFileId || budgets[0].id || '';
-      console.error(`Loading budget: ${budgetId}`);
-      await api.downloadBudget(
-        budgetId,
-        process.env.ACTUAL_BUDGET_ENCRYPTION_PASSWORD
-          ? { password: process.env.ACTUAL_BUDGET_ENCRYPTION_PASSWORD }
-          : undefined
-      );
+      if (process.env.ACTUAL_SERVER_URL) {
+        const budgetId: string = process.env.ACTUAL_BUDGET_SYNC_ID || budgets[0].cloudFileId || budgets[0].id || '';
+        console.error(`Loading budget: ${budgetId}`);
+        await api.downloadBudget(
+          budgetId,
+          process.env.ACTUAL_BUDGET_ENCRYPTION_PASSWORD
+            ? { password: process.env.ACTUAL_BUDGET_ENCRYPTION_PASSWORD }
+            : undefined
+        );
+      } else {
+        await loadLocalBudget(budgets, dataDir);
+      }
 
       // Reason: formatting is cosmetic; failing to read the preferences must not block the connection.
       try {

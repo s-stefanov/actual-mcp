@@ -5,6 +5,7 @@ vi.mock('@actual-app/api', () => ({
   getBudgets: vi.fn(),
   downloadBudget: vi.fn(),
   getPreferences: vi.fn(),
+  loadBudget: vi.fn(),
   sync: vi.fn(),
   shutdown: vi.fn(),
 }));
@@ -343,6 +344,57 @@ describe('ActualConnection.drainAndClose', () => {
     } finally {
       consoleError.mockRestore();
     }
+  });
+});
+
+describe('ActualConnection without a server URL', () => {
+  beforeEach(() => {
+    resetActualConnectionForTests();
+    vi.clearAllMocks();
+    vi.useFakeTimers();
+    vi.mocked(api.init).mockResolvedValue(undefined as never);
+    vi.mocked(api.getBudgets).mockResolvedValue([
+      { id: 'budget-1', name: 'First' },
+      { id: 'budget-2', name: 'Second', cloudFileId: 'cloud-2', groupId: 'sync-2' },
+    ] as never);
+    vi.mocked(api.loadBudget).mockResolvedValue(undefined as never);
+    vi.mocked(api.shutdown).mockResolvedValue(undefined as never);
+    vi.stubEnv('ACTUAL_SERVER_URL', '');
+    vi.stubEnv('ACTUAL_BUDGET_SYNC_ID', '');
+    vi.stubEnv('ACTUAL_SYNC_TTL_MS', '');
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    resetActualConnectionForTests();
+  });
+
+  it('loads the first local budget instead of downloading it', async () => {
+    await getActualConnection().ensureReady();
+    expect(api.loadBudget).toHaveBeenCalledWith('budget-1');
+    expect(api.downloadBudget).not.toHaveBeenCalled();
+  });
+
+  it.each(['sync-2', 'cloud-2', 'budget-2'])('finds the local budget selected by %s', async (id) => {
+    vi.stubEnv('ACTUAL_BUDGET_SYNC_ID', id);
+    await getActualConnection().ensureReady();
+    expect(api.loadBudget).toHaveBeenCalledWith('budget-2');
+  });
+
+  it('fails when the selected budget is not in the data directory', async () => {
+    vi.stubEnv('ACTUAL_BUDGET_SYNC_ID', 'missing');
+    await expect(getActualConnection().ensureReady()).rejects.toThrow('Budget "missing" not found');
+    expect(api.loadBudget).not.toHaveBeenCalled();
+    expect(api.shutdown).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not sync when the local data is older than the TTL', async () => {
+    const conn = getActualConnection();
+    await conn.ensureReady();
+    vi.advanceTimersByTime(600_000);
+    await conn.ensureReady();
+    expect(api.sync).not.toHaveBeenCalled();
   });
 });
 
