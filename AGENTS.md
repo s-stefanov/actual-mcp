@@ -1,23 +1,13 @@
 ### 🔄 Project Awareness & Context
 
 - **Follow the existing TypeScript project structure** and maintain consistency with established patterns.
+- **Before architectural or cross-module changes, read [`docs/architecture.md`](docs/architecture.md) and [`docs/decisions.md`](docs/decisions.md).** Don't reopen a recorded decision without new information.
+- **When you make a decision with lasting effect** (approach, public tool behaviour, release policy), add an entry to `docs/decisions.md`, and update `docs/architecture.md` if the structure changed.
 
 ### 🧱 Code Structure & Modularity
 
 - **Never create a file longer than 500 lines of code.** If a file approaches this limit, refactor by splitting it into modules or helper files.
-- **Organize code into clearly separated modules**, grouped by feature or responsibility.
-  For Actual MCP server, this looks like:
-  - **Main server** (`src/index.ts`): MCP server initialization and transport setup.
-  - **MCP Integration**: Uses `@modelcontextprotocol/sdk` for server implementation.
-  - **Actual Budget API** (`src/actual-api.ts`): Manages the connection lifecycle to Actual Budget data.
-  - **Tools** (`src/tools/`): Each tool follows a consistent modular pattern:
-    - `index.ts`: Schema definition and main handler.
-    - `input-parser.ts`: Argument validation and parsing.
-    - `data-fetcher.ts`: Data retrieval from external API.
-    - `report-generator.ts`: Output formatting.
-    - `types.ts`: Tool-specific type definitions.
-  - **Core Utilities** (`src/core/`): Shared functionality for data fetching, input handling, aggregation, and mapping.
-- **Use clear, consistent imports** (prefer relative imports within packages).
+- **Organize code into clearly separated modules**, grouped by feature or responsibility. See [`docs/architecture.md`](docs/architecture.md) for the module layout, the tool file pattern and the Actual connection.
 - **Use clear, consistent imports** (prefer relative imports within packages).
 - **Use process.env** for environment variables.
 
