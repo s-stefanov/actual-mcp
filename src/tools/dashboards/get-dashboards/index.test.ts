@@ -32,8 +32,8 @@ describe('get-dashboards handler', () => {
 
   it('groups widgets under their page, ordered top-left first', async () => {
     vi.mocked(getDashboardPages).mockResolvedValue([
-      { id: 'page-1', name: 'Default', tombstone: false },
-      { id: 'page-2', name: 'Spending Plan', tombstone: false },
+      { id: 'page-1', name: 'Default', sort_order: 0, tombstone: false },
+      { id: 'page-2', name: 'Spending Plan', sort_order: 1, tombstone: false },
     ]);
     vi.mocked(getDashboardWidgets).mockResolvedValue([
       widget('c', 'page-1', 6, 2),
@@ -51,7 +51,7 @@ describe('get-dashboards handler', () => {
   });
 
   it('returns a page with an empty widget list when it has none', async () => {
-    vi.mocked(getDashboardPages).mockResolvedValue([{ id: 'page-1', name: 'Empty', tombstone: false }]);
+    vi.mocked(getDashboardPages).mockResolvedValue([{ id: 'page-1', name: 'Empty', sort_order: 0, tombstone: false }]);
     vi.mocked(getDashboardWidgets).mockResolvedValue([]);
 
     const result = await handler();
