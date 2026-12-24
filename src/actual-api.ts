@@ -244,6 +244,22 @@ async function query<T>(tableName: string): Promise<T[]> {
   });
 }
 
+export type AqlQueryFactory = typeof api.q;
+export type AqlQuery = ReturnType<AqlQueryFactory>;
+
+/**
+ * Runs a caller-built ActualQL query through the shared connection.
+ *
+ * @param build - Builds the query from the connection's `q` factory.
+ * @returns The query result's `data` field (rows, or a number for `calculate`).
+ */
+export function runAqlQuery<T = unknown>(build: (q: AqlQueryFactory) => AqlQuery): Promise<T> {
+  return getActualConnection().run(async (actualLib) => {
+    const result = (await api.aqlQuery(build(actualLib.q))) as { data: T };
+    return result.data;
+  });
+}
+
 /**
  * Returns every custom report in the loaded budget.
  */

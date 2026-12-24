@@ -33,6 +33,7 @@ import * as updateCategoryGroup from './categories/update-category-group/index.j
 import * as updateCategory from './categories/update-category/index.js';
 import * as getAccounts from './get-accounts/index.js';
 import * as getTransactions from './get-transactions/index.js';
+import * as query from './query/index.js';
 import * as monthlySummary from './monthly-summary/index.js';
 import * as createPayee from './payees/create-payee/index.js';
 import * as deletePayee from './payees/delete-payee/index.js';
@@ -74,6 +75,7 @@ const readTools = [
   getDashboards,
   getBudgetMonths,
   getBudgetMonth,
+  query,
 ];
 
 const writeTools = [
