@@ -41,13 +41,13 @@ describe('query tool', () => {
 
   it('passes every input to the built query', async () => {
     const calls = recordQuery([]);
-    const select = ['id', { total: { $sum: '$amount' } }];
+    const select = ['category', { total: { $sum: '$amount' } }];
 
     await handler({
       table: 'transactions',
       select,
       filter: { amount: { $lt: 0 } },
-      orderBy: [{ date: 'desc' }],
+      orderBy: [{ category: 'desc' }],
       groupBy: ['category'],
       limit: 5,
       offset: 10,
@@ -59,7 +59,7 @@ describe('query tool', () => {
       ['filter', { amount: { $lt: 0 } }],
       ['options', { splits: 'grouped' }],
       ['select', select],
-      ['orderBy', [{ date: 'desc' }]],
+      ['orderBy', [{ category: 'desc' }]],
       ['groupBy', ['category']],
       ['limit', 5],
       ['offset', 10],

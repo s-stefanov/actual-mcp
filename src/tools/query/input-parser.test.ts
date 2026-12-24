@@ -7,9 +7,9 @@ describe('parseQueryArgs', () => {
   it('passes every input through unchanged', () => {
     const args = {
       table: 'transactions',
-      select: ['id', { total: { $sum: '$amount' } }],
+      select: ['category', { total: { $sum: '$amount' } }],
       filter: { amount: { $lt: 0 } },
-      orderBy: [{ date: 'desc' }],
+      orderBy: [{ category: 'desc' }],
       groupBy: ['category'],
       limit: 5,
       offset: 10,
@@ -162,7 +162,7 @@ describe('parseQueryArgs', () => {
     ['nested $notregexp', { $and: [{ notes: { $notregexp: 'a' } }] }, '$notregexp is not supported'],
     ['too many wildcards', { notes: { $like: '%a%b%' } }, 'at most 2 %'],
     ['computed $like pattern', { notes: { $like: { $lower: '%a%b%' } } }, 'needs a text pattern'],
-    ['two functions in a value', { amount: { $gt: { $neg: 1, $abs: 2 } } }, 'exactly one key'],
+    ['function as a value', { amount: { $gt: { $neg: 1, $abs: 2 } } }, 'needs a plain value'],
   ])('rejects filter: %s', (_, filter, message) => {
     expect(() => parseQueryArgs({ table: 'transactions', filter })).toThrow(message);
   });
@@ -180,11 +180,7 @@ describe('parseQueryArgs', () => {
     ['select', { select: [{ x: { $sum: '$amount', $count: '$id' } }] }, 'exactly one key'],
     ['orderBy', { orderBy: [{ $sum: '$amount', $count: '$id', $dir: 'desc' }] }, 'exactly one key'],
     ['groupBy', { select: ['id'], groupBy: [{ $month: '$date', $year: '$date' }] }, 'exactly one key'],
-    [
-      '$condition',
-      { select: [{ x: { $condition: { amount: { $gt: 1, $lt: 5 } } } }] },
-      'Filter on "amount" has more than one operator',
-    ],
+    ['$condition', { select: [{ x: { $condition: { amount: { $gt: 1, $lt: 5 } } } }] }, '$condition is not supported'],
   ])('rejects ignored keys in %s', (_, extra, message) => {
     expect(() => parseQueryArgs({ table: 'transactions', ...extra })).toThrow(message);
   });
@@ -200,7 +196,10 @@ describe('parseQueryArgs', () => {
       table: 'transactions',
       select: [{ month: { $month: '$date' } }, { total: { $sum: '$amount' } }],
       groupBy: [{ $month: '$date' }],
-      orderBy: [{ $sum: '$amount', $dir: 'desc' }, { date: 'asc' }],
+      orderBy: [
+        { $sum: '$amount', $dir: 'desc' },
+        { $month: '$date', $dir: 'asc' },
+      ],
     };
     expect(parseQueryArgs(args)).toMatchObject(args);
   });

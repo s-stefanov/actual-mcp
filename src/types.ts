@@ -61,7 +61,7 @@ export const QueryArgsSchema = z.strictObject({
     .enum(['inline', 'grouped', 'all', 'none'])
     .optional()
     .describe(
-      'transactions only. inline (default): split lines, no parents. grouped: whole splits. all: both. none: parents only.'
+      'transactions only. inline (default): split lines, no parents. grouped: whole splits. all: both. none: unsplit transactions and split parents, no split lines.'
     ),
 });
 
