@@ -20,7 +20,7 @@ function recordQuery(data: unknown): Call[] {
       return chain;
     };
   }
-  const q = (...args: unknown[]) => {
+  const q = (...args: unknown[]): typeof chain => {
     calls.push(['q', ...args]);
     return chain;
   };
