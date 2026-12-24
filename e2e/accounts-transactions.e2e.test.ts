@@ -80,5 +80,6 @@ describe.skipIf(!ctx.syncId)('accounts + transactions (e2e)', () => {
   it('query rejects a table outside the allowlist (failure path)', async () => {
     const res = await mcp.callTool('query', { table: 'preferences' });
     expect(res.isError).toBe(true);
+    expect(res.text).toContain('Unknown table "preferences"');
   });
 });

@@ -28,6 +28,8 @@ const DESCRIPTION = [
   'count ignores limit, offset and orderBy, and cannot be combined with select or groupBy. date.month / date.year are not supported: filter a date range and bucket yourself.',
   `Uncategorized means Actual's full filter ${UNCATEGORIZED_HINT}, not just category: null.`,
   'limit defaults to 100 (no maximum); when rowCount equals limit, more rows may exist: raise limit or use offset.',
+  'Without select, rows hold only id: list the fields you need.',
+  'Select names must be plain identifiers; $literal and single quotes in values are rejected (use $like with ?, which matches one character, for a quote).',
 ].join(' ');
 
 export const schema = {

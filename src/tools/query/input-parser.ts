@@ -1,5 +1,5 @@
 // Parses and validates input arguments for the query tool
-import { QUERY_TABLES, QueryArgsSchema } from '../../types.js';
+import { QUERY_TABLES, QueryArgsSchema, type QueryArgs } from '../../types.js';
 
 export const DEFAULT_QUERY_LIMIT = 100;
 
@@ -13,6 +13,41 @@ export interface ParsedQueryArgs {
   offset: number;
   count: boolean;
   splits?: 'inline' | 'grouped' | 'all' | 'none';
+}
+
+// Reason: the ActualQL compiler in @actual-app/core 26.x (src/server/aql/compiler.ts) pastes
+// select aliases, $literal values and literals compared with id fields into SQL unescaped,
+// which would let a query read tables outside QUERY_TABLES. Field names are safe: the
+// compiler checks them against its schema.
+const ALIAS_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+function assertSafeExpression(value: unknown): void {
+  if (typeof value === 'string') {
+    if (value.includes("'")) {
+      throw new Error(
+        'Single quotes are not allowed in query values; use $like with ? (one character) in their place ("%Joe?s%")'
+      );
+    }
+  } else if (Array.isArray(value)) {
+    value.forEach(assertSafeExpression);
+  } else if (value && typeof value === 'object') {
+    for (const [key, inner] of Object.entries(value)) {
+      if (key === '$literal') throw new Error('$literal is not supported');
+      assertSafeExpression(inner);
+    }
+  }
+}
+
+function assertSafeQuery(parsed: QueryArgs): void {
+  for (const item of parsed.select ?? []) {
+    if (typeof item === 'string') continue;
+    for (const alias of Object.keys(item)) {
+      if (!ALIAS_PATTERN.test(alias)) {
+        throw new Error(`Invalid select name "${alias}": use letters, digits and _ only`);
+      }
+    }
+  }
+  [parsed.select, parsed.filter, parsed.orderBy, parsed.groupBy].forEach(assertSafeExpression);
 }
 
 function isNonNegativeInteger(value: unknown): boolean {
@@ -56,6 +91,7 @@ export function parseQueryArgs(args: unknown): ParsedQueryArgs {
   }
 
   const parsed = QueryArgsSchema.parse(raw);
+  assertSafeQuery(parsed);
   return {
     ...parsed,
     limit: parsed.limit ?? DEFAULT_QUERY_LIMIT,

@@ -32,7 +32,7 @@ export const QUERY_TABLES = ['transactions', 'accounts', 'categories', 'payees',
 
 const AqlExpressionSchema = z.union([z.string(), z.record(z.string(), z.unknown())]);
 
-export const QueryArgsSchema = z.object({
+export const QueryArgsSchema = z.strictObject({
   table: z.enum(QUERY_TABLES).describe('Table to query.'),
   select: z
     .array(AqlExpressionSchema)

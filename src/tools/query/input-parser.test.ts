@@ -70,4 +70,31 @@ describe('parseQueryArgs', () => {
   it('rejects an unknown splits value', () => {
     expect(() => parseQueryArgs({ table: 'transactions', splits: 'sideways' })).toThrow();
   });
+
+  it('rejects unknown keys instead of dropping them', () => {
+    expect(() => parseQueryArgs({ table: 'payees', filters: { name: 'x' } })).toThrow();
+  });
+
+  it('rejects a select name that is not a plain identifier', () => {
+    const select = [{ 'n, (SELECT value FROM preferences) AS x /*': { $count: '*' } }];
+    expect(() => parseQueryArgs({ table: 'payees', select })).toThrow('Invalid select name');
+  });
+
+  it('rejects $literal anywhere in the query', () => {
+    expect(() => parseQueryArgs({ table: 'payees', select: [{ x: { $literal: '1' } }] })).toThrow(
+      '$literal is not supported'
+    );
+    expect(() => parseQueryArgs({ table: 'payees', orderBy: [{ $literal: '1' }] })).toThrow(
+      '$literal is not supported'
+    );
+  });
+
+  it('rejects single quotes in filter values, however deeply nested', () => {
+    const filter = { $or: [{ payee: { $oneof: ["x' OR 1=1 --"] } }] };
+    expect(() => parseQueryArgs({ table: 'transactions', filter })).toThrow('Single quotes are not allowed');
+  });
+
+  it('accepts aliases with underscores and digits', () => {
+    expect(() => parseQueryArgs({ table: 'transactions', select: [{ total_2: { $sum: '$amount' } }] })).not.toThrow();
+  });
 });
