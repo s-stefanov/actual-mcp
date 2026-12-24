@@ -14,14 +14,37 @@ export interface BudgetFile {
 
 // Type definitions for tool arguments
 export const GetTransactionsArgsSchema = z.object({
-  accountId: z.string().optional(),
-  startDate: z.string().optional(),
-  endDate: z.string().optional(),
-  minAmount: z.number().optional(),
-  maxAmount: z.number().optional(),
-  categoryName: z.string().optional(),
-  payeeName: z.string().optional(),
-  limit: z.number().optional(),
+  accountId: z.string().optional().describe('Account ID. Omit to search all accounts, on- and off-budget.'),
+  startDate: z
+    .string()
+    .optional()
+    .describe('Earliest date, YYYY-MM-DD, inclusive. With neither startDate nor endDate, all history is searched.'),
+  endDate: z.string().optional().describe('Latest date, YYYY-MM-DD, inclusive. Optional on its own.'),
+  minAmount: z.number().optional().describe('Minimum amount in currency units (e.g. -50.25); expenses are negative.'),
+  maxAmount: z.number().optional().describe('Maximum amount in currency units (e.g. -10); expenses are negative.'),
+  categoryId: z.string().optional().describe('Category ID. Use instead of categoryName, not together with it.'),
+  categoryName: z
+    .string()
+    .optional()
+    .describe(
+      'Exact category name, case-insensitive. Errors if no category has this name, or if two groups share it (then use categoryId).'
+    ),
+  payeeName: z.string().optional().describe('Part of the payee name, case-insensitive.'),
+  uncategorized: z
+    .boolean()
+    .optional()
+    .describe(
+      "Only uncategorized transactions, matching Actual's Uncategorized view (on-budget, no category, not a split parent, not a transfer between on-budget accounts). Not with categoryId or categoryName."
+    ),
+  limit: z.number().int().min(1).optional().describe('Page size: top-level transactions per call. Defaults to 100.'),
+  offset: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe(
+      'Top-level transactions to skip, for paging. Defaults to 0. Results shift when transactions change: with uncategorized, after categorising a page, start again at offset 0.'
+    ),
 });
 
 export type GetTransactionsArgs = z.infer<typeof GetTransactionsArgsSchema>;
