@@ -26,19 +26,19 @@ const ROW_KEYS = new Set(['id', '_parent_id', '_unmatched', 'subtransactions']);
 
 const AGGREGATES = new Set(['$sum', '$count']);
 
-/** Allowed functions, with the [min, max] count of integer arguments after the first one. */
-const FUNCTIONS = new Map<string, [number, number]>([
-  ['$sum', [0, 0]],
-  ['$count', [0, 0]],
-  ['$lower', [0, 0]],
-  ['$nocase', [0, 0]],
-  ['$substr', [1, 2]],
-  ['$neg', [0, 0]],
-  ['$abs', [0, 0]],
-  ['$idiv', [1, 1]],
-  ['$day', [0, 0]],
-  ['$month', [0, 0]],
-  ['$year', [0, 0]],
+/** Allowed functions, with the number of integer arguments after the first one. */
+const FUNCTIONS = new Map<string, number>([
+  ['$sum', 0],
+  ['$count', 0],
+  ['$lower', 0],
+  ['$nocase', 0],
+  ['$substr', 2],
+  ['$neg', 0],
+  ['$abs', 0],
+  ['$idiv', 1],
+  ['$day', 0],
+  ['$month', 0],
+  ['$year', 0],
 ]);
 
 const COMPARISONS = new Set(['$eq', '$ne', '$gt', '$gte', '$lt', '$lte']);
@@ -50,13 +50,16 @@ const MAX_LIKE_WILDCARDS = 2;
 
 const DATE_LIKE = /^\d{4}-\d{2}(-\d{2})?$/;
 
-// Reason: $oneof compares as text, so it silently misses on these. No reachable table uses one of
-// these names for an id or text field, so the last path segment is enough.
-const NON_TEXT_FIELDS = new Set(
-  'amount date next_date sort_order is_parent is_child starting_balance_flag cleared reconciled tombstone offbudget closed is_income hidden favorite learn_categories completed posts_transaction _has_splits'.split(
+// No reachable table uses one of these names, or those in NON_TEXT_FIELDS, for an id or text field,
+// so checking the last path segment is enough.
+const BOOLEAN_FIELDS = new Set(
+  'is_parent is_child starting_balance_flag cleared reconciled tombstone offbudget closed is_income hidden favorite learn_categories completed posts_transaction _has_splits'.split(
     ' '
   )
 );
+
+// Reason: $oneof compares as text, so it silently misses on these.
+const NON_TEXT_FIELDS = new Set([...BOOLEAN_FIELDS, 'amount', 'date', 'next_date', 'sort_order']);
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -109,7 +112,7 @@ function assertFunction(expr: unknown, inTransform = false): void {
   const [name, rawArgs] = entries[0];
   const extra = FUNCTIONS.get(name);
   const allowed = [...FUNCTIONS.keys()].filter((fn) => !inTransform || !AGGREGATES.has(fn));
-  if (!extra || !allowed.includes(name)) {
+  if (extra === undefined || !allowed.includes(name)) {
     throw new Error(`${name} is not supported${inTransform ? ' in $transform' : ''}; use one of ${allowed.join(' ')}`);
   }
 
@@ -122,15 +125,15 @@ function assertFunction(expr: unknown, inTransform = false): void {
       throw new Error(`${name} needs a field written with $ (such as "$amount") or a function as its first argument`);
     }
   }
-  if (rest.length < extra[0] || rest.length > extra[1] || !rest.every(Number.isInteger)) {
+  if (rest.length !== extra || !rest.every(Number.isInteger)) {
     throw new Error(
-      extra[1] === 0
-        ? `${name} takes exactly one argument`
-        : `${name} takes a field and then ${extra.join(' to ')} integer argument(s)`
+      extra === 0 ? `${name} takes exactly one argument` : `${name} takes a field and then ${extra} integer argument(s)`
     );
   }
   // Reason: SQLite counts from 1; a start of 0 silently returns one character too few.
   if (name === '$substr' && rest[0] === 0) throw new Error('$substr positions start at 1, not 0');
+  // Reason: SQLite returns null for a division by zero instead of failing.
+  if (name === '$idiv' && rest[0] === 0) throw new Error('$idiv cannot divide by 0');
 }
 
 function assertLikePattern(op: string, pattern: unknown): void {
@@ -138,7 +141,17 @@ function assertLikePattern(op: string, pattern: unknown): void {
   if (typeof pattern !== 'string' || pattern.startsWith('$')) {
     throw new Error(`${op} needs a text pattern; write \\$ for a leading $`);
   }
-  const wildcards = pattern.replace(/\\./g, '').split('%').length - 1;
+  // Reason: the compiler strips diacritics, which include ^ and `, after this check. In "\^%" that
+  // would join the backslash to the next character and change which % are wildcards.
+  const unescaped = pattern.replace(/\\[%?\\$]/g, '');
+  if (unescaped.includes('\\')) {
+    throw new Error(`${op} allows a backslash only before % ? $ or another backslash`);
+  }
+  // Reason: such a pattern matches every row, null fields included, or none at all.
+  if (!pattern.normalize('NFD').replace(/%|\p{Diacritic}/gu, '')) {
+    throw new Error(`${op} needs some text besides % and accents; to find rows with any value use {"$ne": null}`);
+  }
+  const wildcards = unescaped.split('%').length - 1;
   if (wildcards > MAX_LIKE_WILDCARDS) {
     throw new Error(
       `${op} allows at most ${MAX_LIKE_WILDCARDS} % wildcards; split the pattern into several conditions`
@@ -161,6 +174,12 @@ function assertOneOf(field: string, values: unknown): void {
 function assertComparison(field: string, op: string, value: unknown): void {
   if (value !== null && !['string', 'number', 'boolean'].includes(typeof value)) {
     throw new Error(`${op} on "${field}" needs a plain value; to apply a function to the field use $transform`);
+  }
+  // Reason: the compiler turns null into 0 for boolean fields, so "is null" would mean "is false".
+  const path = field.split('.');
+  if (value === null && BOOLEAN_FIELDS.has(path.pop() ?? '')) {
+    const hint = path.length ? `to find rows without one, filter {"${path.join('.')}": null}` : 'use false';
+    throw new Error(`"${field}" cannot be compared with null; ${hint}`);
   }
   if (op !== '$eq' && op !== '$ne' && (value === null || typeof value === 'boolean')) {
     throw new Error(`${op} on "${field}" needs a number, text or date, not ${String(value)}`);
@@ -222,6 +241,8 @@ function assertConditions(conds: Record<string, unknown>): void {
       cond.forEach((c) => assertOperator(field, c));
     } else if (isObject(cond)) {
       assertOperator(field, cond);
+    } else {
+      assertComparison(field, '$eq', cond);
     }
   }
 }

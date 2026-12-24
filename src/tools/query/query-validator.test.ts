@@ -23,6 +23,23 @@ describe('assertSupportedQuery', () => {
 
   it.each<[string, Partial<QueryArgs>, string]>([
     ['$like on a field reference', { filter: { notes: { $like: '$imported_payee' } } }, 'needs a text pattern'],
+    ['null on a joined boolean', { filter: { 'category.is_income': null } }, 'filter {"category": null}'],
+    ['$ne null on a boolean', { filter: { cleared: { $ne: null } } }, 'use false'],
+    [
+      'null on a boolean inside $or',
+      { filter: { $or: [{ 'category.is_income': false }, { 'category.is_income': null }] } },
+      'cannot be compared with null',
+    ],
+    [
+      'wildcards hidden by stripped accents',
+      { filter: { notes: { $like: '\\^\\%\\^\\%\\^\\%x' } } },
+      'allows a backslash only',
+    ],
+    ['trailing backslash in $like', { filter: { notes: { $like: 'a\\' } } }, 'allows a backslash only'],
+    ['$like without text', { filter: { notes: { $like: '%^%' } } }, 'needs some text'],
+    ['empty $like', { filter: { notes: { $like: '' } } }, 'needs some text'],
+    ['$substr without length', { select: [{ x: { $substr: ['$notes', 5] } }] }, '2 integer argument'],
+    ['$idiv by 0', { select: [{ x: { $idiv: ['$amount', 0] } }] }, 'cannot divide by 0'],
     ['$gt null', { filter: { amount: { $gt: null } } }, 'not null'],
     ['$oneof on a boolean field', { filter: { 'account.offbudget': { $oneof: ['false'] } } }, 'only matches ids'],
     ['aggregate in $transform', { filter: { amount: { $transform: '$sum', $gt: 1 } } }, 'not supported in $transform'],
@@ -73,6 +90,9 @@ describe('assertSupportedQuery', () => {
       },
     ],
     ['field compared with a field', { filter: { notes: { $ne: '$imported_payee' } } }],
+    ['null on an id and false on a boolean', { filter: { category: null, 'category.is_income': false } }],
+    ['escaped backslash and ? in $like', { filter: { notes: { $like: '%a\\\\b\\?%' } } }],
+    ['$idiv', { select: [{ x: { $idiv: ['$amount', 100] } }] }],
     ['escaped $ in $like', { filter: { notes: { $like: '\\$5%' } } }],
     ['case-insensitive sort', { orderBy: [{ $nocase: '$payee.name', $dir: 'asc' }] }],
   ])('accepts %s', (_, query) => {

@@ -38,7 +38,12 @@ export const QueryArgsSchema = z.strictObject({
     .array(AqlExpressionSchema)
     .optional()
     .describe('Fields to return: names ("payee.name") or named aggregates ({"total": {"$sum": "$amount"}}).'),
-  filter: z.record(z.string(), z.unknown()).optional().describe('ActualQL filter object, passed as is.'),
+  filter: z
+    .record(z.string(), z.unknown())
+    .optional()
+    .describe(
+      'ActualQL filter object: {"field": value} or {"field": {"$operator": value}}. Only the operators in the tool description work.'
+    ),
   orderBy: z
     .array(AqlExpressionSchema)
     .optional()

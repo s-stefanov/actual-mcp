@@ -36,6 +36,7 @@ const DESCRIPTION = [
   'One operator per object: write a range as {"date": [{"$gte": "2026-01-01"}, {"$lte": "2026-01-31"}]}.',
   'One key per object in an $or list; AND inside a branch is {"$or": [{"$and": [{"a": 1}, {"b": 2}]}, {"c": 3}]}.',
   '$oneof is for ids and text only and takes values literally (no \\$ escape); for amounts, dates, booleans or null use $or.',
+  'Boolean fields cannot be compared with null. A joined boolean shows false when the join is empty, but a filter on false skips those rows: find them with the id, {"category": null}.',
 ].join(' ');
 
 export const schema = {
