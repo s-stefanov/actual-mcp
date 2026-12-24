@@ -18,7 +18,7 @@ The Actual Budget MCP Server allows you to interact with your personal financial
 
 #### Transaction & Account Management
 
-- **`get-transactions`** - Retrieve and filter transactions by account, date, amount, category, or payee
+- **`get-transactions`** - List transactions newest first, a page at a time, filtered by account, date, amount, category, payee, or uncategorized. See [Filtering and paging transactions](#filtering-and-paging-transactions)
 - **`create-transaction`** - Create a new transaction in an account with optional category, payee, and notes
 - **`update-transaction`** - Update an existing transaction with new category, payee, notes, or amount
 - **`get-accounts`** - Retrieve a list of all accounts with their current balance and ID
@@ -174,6 +174,25 @@ The server keeps one shared Actual connection for its entire lifetime and serial
 - Closed on-budget accounts remain included in historical reports; closed off-budget accounts stay excluded by default.
 - Monthly income follows Actual's income-group metadata. Refunds net against expenses, zero-activity months count in averages, and uncategorized transfer pairs are skipped.
 - The former Investments bucket is removed from monthly summaries.
+
+### Filtering and paging transactions
+
+`get-transactions` filters, sorts and pages in Actual's database, so a small page from a large budget comes back quickly.
+
+- **Inputs:** `accountId`, `startDate`, `endDate`, `minAmount`, `maxAmount` (currency units), `categoryId` or `categoryName`, `payeeName`, `uncategorized`, `limit`, `offset`.
+- **Paging:** `limit` defaults to 100. The report says where the page sits and which `offset` to use next, e.g. `Showing 51–100 of 340 matching transactions. Next page: offset 100.`
+- **`uncategorized: true`** matches Actual's Uncategorized view: on-budget accounts, no category, not a split parent, and not a transfer between two on-budget accounts. Results shift as you categorise, so after working through a page, call again from `offset: 0`.
+- **Splits** come back whole (parent plus every line) when any line matches. Combined filters apply to each row separately: a split matches when one row, the parent or a single line, meets all the filters. For example, `minAmount` can match the split's total on the parent, and `categoryName` together with `payeeName` needs one line with both.
+
+Changes from earlier versions:
+
+| Change | Before | After |
+| --- | --- | --- |
+| `categoryName` | Substring: "food" matched Fast Food and Pet Food | Exact, case-insensitive; an unknown name or a name used in two groups returns an error saying what to use |
+| No dates | Last 3 months, silently | All history |
+| Splits | Split lines were never searched | A split comes back when one of its lines matches |
+| No `limit` | Every match | First 100, with the total and the next offset |
+| Summary line | `Matching Transactions: x/y` | `Showing 1–100 of 340 matching transactions` |
 
 ### The `query` tool
 
