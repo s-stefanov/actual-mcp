@@ -6,7 +6,7 @@ vi.mock('../../../actual-schedule-api.js', async (importOriginal) => ({
   getScheduleRules: vi.fn(),
   updateSchedule: vi.fn(),
   getTransactionsByIds: vi.fn(),
-  getUpcomingDates: vi.fn(),
+  getNextScheduleDate: vi.fn(),
 }));
 vi.mock('../resolve-references.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../resolve-references.js')>()),
@@ -15,10 +15,10 @@ vi.mock('../resolve-references.js', async (importOriginal) => ({
 
 import type { RuleEntity } from '@actual-app/core/types/models';
 import {
+  getNextScheduleDate,
   getScheduleRules,
   getSchedules,
   getTransactionsByIds,
-  getUpcomingDates,
   updateSchedule,
 } from '../../../actual-schedule-api.js';
 import { loadReferenceData } from '../resolve-references.js';
@@ -100,7 +100,7 @@ describe('update-schedule tool', () => {
   });
 
   it('previews without saving on dryRun, with the next date the new recurrence gives', async () => {
-    vi.mocked(getUpcomingDates).mockResolvedValue(['2099-01-31', '2099-02-28', '2099-03-31']);
+    vi.mocked(getNextScheduleDate).mockResolvedValue('2099-01-31');
     const result = await handler({
       id: 's1',
       recurrence: { frequency: 'monthly', start: '2027-01-31', monthDays: [-1] },
@@ -126,17 +126,17 @@ describe('update-schedule tool', () => {
     });
     const body = JSON.parse(text(result));
 
-    expect(getUpcomingDates).not.toHaveBeenCalled();
+    expect(getNextScheduleDate).not.toHaveBeenCalled();
     expect(body.after.nextDate).toBe('2026-11-03');
   });
 
   it('recomputes the next date when only the account changes', async () => {
-    vi.mocked(getUpcomingDates).mockResolvedValue(['2099-01-03']);
+    vi.mocked(getNextScheduleDate).mockResolvedValue('2099-01-03');
 
     const result = await handler({ id: 's1', account: 'Savings', dryRun: true });
     const body = JSON.parse(text(result));
 
-    expect(getUpcomingDates).toHaveBeenCalledWith(current.date, 1);
+    expect(getNextScheduleDate).toHaveBeenCalledWith(current.date);
     expect(body.after.nextDate).toBe('2099-01-03');
   });
 
@@ -165,6 +165,15 @@ describe('update-schedule tool', () => {
     expect(result.isError).toBe(true);
     expect(text(result)).toContain(message);
     expect(updateSchedule).not.toHaveBeenCalled();
+  });
+
+  it('still reports success when re-reading the saved schedule fails', async () => {
+    vi.mocked(getSchedules).mockResolvedValueOnce([current]).mockRejectedValueOnce(new Error('sync hiccup'));
+
+    const result = await handler({ id: 's1', name: 'Fibre' });
+
+    expect(result.isError).toBeFalsy();
+    expect(JSON.parse(text(result)).after).toMatchObject({ id: 's1', name: 'Fibre' });
   });
 
   it('returns the API error when saving fails', async () => {

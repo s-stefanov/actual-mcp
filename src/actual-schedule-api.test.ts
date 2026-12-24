@@ -8,6 +8,7 @@ vi.mock('@actual-app/api', () => ({
   deleteSchedule: vi.fn(),
   updateRule: vi.fn(),
   aqlQuery: vi.fn(),
+  getScheduleDates: vi.fn(),
 }));
 
 const fakeLib = {
@@ -48,6 +49,7 @@ vi.mock('./integrations/actual/connection.js', () => ({
 import * as api from '@actual-app/api';
 import {
   createSchedule,
+  getNextScheduleDate,
   getScheduleRules,
   getTransactionsByIds,
   getUpcomingDates,
@@ -64,6 +66,8 @@ const newSchedule: NewSchedule = {
   date: '2027-01-01',
   posts_transaction: false,
 };
+
+const recurrence = { frequency: 'monthly' as const, start: '2020-01-01' };
 
 const scheduleRule = {
   id: 'r1',
@@ -192,12 +196,32 @@ describe('actual-schedule-api', () => {
     expect([...rules.keys()]).toEqual(['r1']);
   });
 
-  it('reads upcoming dates through the internal handler', async () => {
-    fakeLib.send.mockResolvedValue(['2027-01-01']);
-    const config = { frequency: 'monthly' as const, start: '2027-01-01' };
+  it('lists upcoming dates from today', async () => {
+    vi.mocked(api.getScheduleDates).mockResolvedValue(['2027-01-01']);
 
-    expect(await getUpcomingDates(config, 3)).toEqual(['2027-01-01']);
-    expect(fakeLib.send).toHaveBeenCalledWith('schedule/get-upcoming-dates', { config, count: 3 });
+    expect(await getUpcomingDates(recurrence, 3)).toEqual(['2027-01-01']);
+    expect(api.getScheduleDates).toHaveBeenCalledWith(recurrence, { count: 3 });
+  });
+
+  it.each([
+    ['moved back before today by the weekend rule', ['2027-01-01'], ['2027-02-03'], '2027-01-01'],
+    ['moved forward onto today by the weekend rule', ['2027-01-11'], ['2027-01-04'], '2027-01-04'],
+    ['the only one left', [], ['2027-01-04'], '2027-01-04'],
+  ])('takes the next date Actual stores: %s', async (_case, picker, upcoming, expected) => {
+    fakeLib.send.mockResolvedValue(picker);
+    vi.mocked(api.getScheduleDates).mockResolvedValue(upcoming);
+
+    expect(await getNextScheduleDate(recurrence)).toBe(expected);
+  });
+
+  it('falls back to the last date of an ended recurrence, and keeps a one-off date', async () => {
+    fakeLib.send.mockResolvedValue([]);
+    vi.mocked(api.getScheduleDates).mockImplementation(async (_date, options) =>
+      options?.start ? ['2020-01-01', '2020-02-01'] : []
+    );
+
+    expect(await getNextScheduleDate(recurrence)).toBe('2020-02-01');
+    expect(await getNextScheduleDate('2020-01-01')).toBe('2020-01-01');
   });
 
   it('queries transactions by ID only when there are IDs', async () => {

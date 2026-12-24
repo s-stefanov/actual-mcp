@@ -4,7 +4,6 @@
 
 import type { RuleEntity } from '@actual-app/core/types/models';
 import type { APIScheduleEntity, RecurConfig } from '../../actual-schedule-api.js';
-import { getUpcomingDates } from '../../actual-schedule-api.js';
 import type { NamedEntity, ReferenceData } from './resolve-references.js';
 
 /** A recurrence in the same shape the tools take as input. */
@@ -109,80 +108,6 @@ export function toScheduleView(
     view.recurrence = fromRecurConfig(schedule.date);
   }
   return view;
-}
-
-/**
- * Today's date in the server's local time zone, YYYY-MM-DD, as Actual counts days.
- */
-export function localToday(now: Date = new Date()): string {
-  const pad = (n: number): string => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
-
-/** Options for {@link upcomingDates}. */
-export interface UpcomingDatesOptions {
-  /** Whether the schedule is completed (then there are no upcoming dates). */
-  completed?: boolean;
-  /** The next date Actual stored for the schedule, if it exists already. */
-  nextDate?: string | null;
-  /** Today, YYYY-MM-DD (injectable for tests). */
-  today?: string;
-}
-
-/**
- * Lists a schedule's next dates from today: the date itself for a one-off schedule that has not
- * passed, the next `count` occurrences for a repeating one, and nothing for a completed one.
- *
- * @param date - The schedule's date or recurrence
- * @param count - How many dates at most
- * @param options - Completed flag, stored next date and today
- */
-export async function upcomingDates(
-  date: APIScheduleEntity['date'],
-  count: number,
-  { completed = false, nextDate = null, today = localToday() }: UpcomingDatesOptions = {}
-): Promise<string[]> {
-  if (completed || count <= 0) {
-    return [];
-  }
-  if (typeof date === 'string') {
-    return date >= today ? [date] : [];
-  }
-  // Reason: Actual's handler takes raw occurrences from today and only then moves weekend dates.
-  // A date moved back ("before") can land before today, so past ones are dropped. A date moved
-  // forward ("after") from the last two days is missed; the schedule's stored next date, which
-  // Actual computed earlier, still holds it, so it is added back. Moves can also merge dates
-  // (Saturday, Sunday and Monday all become Monday), so fetch more until enough are left.
-  let fetchCount = count + 2;
-  for (;;) {
-    const fetched = await getUpcomingDates(date, fetchCount);
-    const candidates = nextDate && nextDate >= today ? [nextDate, ...fetched] : fetched;
-    const dates = [...new Set(candidates.filter((d) => d >= today))].sort();
-    const exhausted = fetched.length < fetchCount;
-    if (dates.length >= count || exhausted || fetchCount >= MAX_FETCH) {
-      return dates.slice(0, count);
-    }
-    fetchCount = Math.min(fetchCount * 2, MAX_FETCH);
-  }
-}
-
-/** Upper bound on raw occurrences fetched for one upcoming-dates call. */
-const MAX_FETCH = 500;
-
-/**
- * The next date Actual stores when a schedule's date is set: the date itself for a one-off schedule;
- * for a repeating one, the first occurrence from today after the weekend move (which, like
- * Actual's getNextDate, may land just before today).
- *
- * @param date - The schedule's date or recurrence
- * @returns The date, or null when the recurrence has no occurrence left (Actual then falls back
- *   to the last occurrence, which the handler cannot list)
- */
-export async function previewNextDate(date: APIScheduleEntity['date']): Promise<string | null> {
-  if (typeof date === 'string') {
-    return date;
-  }
-  return (await getUpcomingDates(date, 1))[0] ?? null;
 }
 
 /**

@@ -5,11 +5,11 @@
 import { z, toJSONSchema } from 'zod';
 import { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { successWithJson, errorFromCatch } from '../../../utils/response.js';
-import { getScheduleRules, getSchedules } from '../../../actual-schedule-api.js';
+import { getScheduleRules, getSchedules, getUpcomingDates } from '../../../actual-schedule-api.js';
 import { type ToolInput } from '../../../types.js';
 import { formatZodError } from '../input-schema.js';
 import { loadReferenceData } from '../resolve-references.js';
-import { categoryIdFromRule, toScheduleView, upcomingDates, type ScheduleView } from '../schedule-view.js';
+import { categoryIdFromRule, toScheduleView, type ScheduleView } from '../schedule-view.js';
 
 const GetSchedulesArgsSchema = z.strictObject({
   includeCompleted: z.boolean().optional().describe('Also list completed schedules. Default false.'),
@@ -54,10 +54,7 @@ export async function handler(args: Record<string, unknown> = {}): Promise<CallT
       }
       const view = toScheduleView(schedule, categoryIdFromRule(rules.get(String(schedule.rule))), refs);
       if (upcomingCount > 0) {
-        view.upcoming = await upcomingDates(schedule.date, upcomingCount, {
-          completed: schedule.completed === true,
-          nextDate: schedule.next_date,
-        });
+        view.upcoming = schedule.completed ? [] : await getUpcomingDates(schedule.date, upcomingCount);
       }
       views.push(view);
     }

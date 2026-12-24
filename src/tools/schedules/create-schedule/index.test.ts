@@ -5,6 +5,7 @@ vi.mock('../../../actual-schedule-api.js', async (importOriginal) => ({
   getSchedules: vi.fn(),
   createSchedule: vi.fn(),
   getUpcomingDates: vi.fn(),
+  getNextScheduleDate: vi.fn(),
   getTransactionsByIds: vi.fn(),
 }));
 vi.mock('../resolve-references.js', async (importOriginal) => ({
@@ -12,7 +13,13 @@ vi.mock('../resolve-references.js', async (importOriginal) => ({
   loadReferenceData: vi.fn(),
 }));
 
-import { createSchedule, getSchedules, getTransactionsByIds, getUpcomingDates } from '../../../actual-schedule-api.js';
+import {
+  createSchedule,
+  getNextScheduleDate,
+  getSchedules,
+  getTransactionsByIds,
+  getUpcomingDates,
+} from '../../../actual-schedule-api.js';
 import { loadReferenceData } from '../resolve-references.js';
 import { createToolSessionContext } from '../../session-context.js';
 import { handler, schema } from './index.js';
@@ -57,6 +64,7 @@ describe('create-schedule tool', () => {
     vi.mocked(getSchedules).mockResolvedValue([]);
     vi.mocked(createSchedule).mockResolvedValue('s-new');
     vi.mocked(getUpcomingDates).mockResolvedValue(['2027-01-29', '2027-02-26']);
+    vi.mocked(getNextScheduleDate).mockResolvedValue('2027-01-29');
   });
 
   it('is named create-schedule and marked as a write tool', () => {

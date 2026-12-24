@@ -5,18 +5,18 @@
 import { z, toJSONSchema } from 'zod';
 import { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { successWithJson, errorFromCatch } from '../../../utils/response.js';
-import { getScheduleRules, getSchedules, updateSchedule, type NewSchedule } from '../../../actual-schedule-api.js';
+import {
+  getNextScheduleDate,
+  getScheduleRules,
+  getSchedules,
+  updateSchedule,
+  type NewSchedule,
+} from '../../../actual-schedule-api.js';
 import { type ToolInput } from '../../../types.js';
 import { formatZodError, resolveAmount, scheduleFieldShape, toRecurConfig } from '../input-schema.js';
 import { checkLinkableTransactions } from '../link-transactions.js';
 import { loadReferenceData, resolveAccount, resolveReference } from '../resolve-references.js';
-import {
-  categoryIdFromRule,
-  previewNextDate,
-  sameConditionValue,
-  toScheduleView,
-  type ScheduleView,
-} from '../schedule-view.js';
+import { categoryIdFromRule, sameConditionValue, toScheduleView, type ScheduleView } from '../schedule-view.js';
 
 const UpdateScheduleArgsSchema = z
   .strictObject({
@@ -138,7 +138,7 @@ export async function handler(args: Record<string, unknown>): Promise<CallToolRe
     const accountChanged = fields.account !== undefined && fields.account !== current.account;
     // Only a dry run shows this; a real update re-reads the value Actual saved.
     if (input.dryRun && (dateChanged || accountChanged)) {
-      after.nextDate = await previewNextDate(fields.date ?? current.date);
+      after.nextDate = await getNextScheduleDate(fields.date ?? current.date);
     }
     const changes = changedFields(before, after);
     if (changes.length === 0 && linkIds.length === 0) {
@@ -151,7 +151,10 @@ export async function handler(args: Record<string, unknown>): Promise<CallToolRe
 
     await updateSchedule(current.id, fields, { categoryId, linkTransactionIds: linkIds });
 
-    const saved = (await getSchedules()).find((s) => s.id === current.id);
+    // Reason: the change is saved by now; a failed re-read must not turn that into an error.
+    const saved = await getSchedules()
+      .then((all) => all.find((s) => s.id === current.id))
+      .catch(() => undefined);
     return successWithJson({
       message: `Updated schedule "${after.name ?? current.id}"`,
       changes,

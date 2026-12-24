@@ -124,9 +124,8 @@ async function assertLinkable(actualLib: ActualLib, ids: string[], scheduleId: s
 /**
  * Sets (or clears, with null) the schedule of each transaction, and confirms the write.
  *
- * Reason: in @actual-app/api 26.10.0, api.updateTransaction returns before its batch write finishes
- * and drops that write's errors. The app's own "transaction-update" handler awaits the write, so a
- * failure reaches the caller; reading the rows back confirms the change was saved.
+ * Reason: the app's own "transaction-update" handler awaits the write, so a failure reaches the
+ * caller; reading the rows back confirms the change was saved.
  */
 async function setTransactionSchedule(actualLib: ActualLib, ids: string[], scheduleId: string | null): Promise<void> {
   for (const id of ids) {
@@ -139,19 +138,41 @@ async function setTransactionSchedule(actualLib: ActualLib, ids: string[], sched
 }
 
 /**
- * Lists the next occurrences of a recurring schedule date, starting today.
+ * Lists the next dates of a schedule from today, after any weekend move.
  *
- * Reason: @actual-app/api 26.10.0 has no public call for this (26.12.0 adds getScheduleDates),
- * so it goes through the same internal handler the app's recurrence picker uses.
- *
- * @param config - The schedule's recurrence
- * @param count - How many dates to return
+ * @param date - The schedule's date or recurrence
+ * @param count - How many dates at most
  * @returns Dates in YYYY-MM-DD format
  */
-export function getUpcomingDates(config: RecurConfig, count: number): Promise<string[]> {
-  return getActualConnection().run(
-    async (actualLib) => (await actualLib.send('schedule/get-upcoming-dates', { config, count })) as string[]
-  );
+export function getUpcomingDates(date: APIScheduleEntity['date'], count: number): Promise<string[]> {
+  return getActualConnection().run(() => api.getScheduleDates(date, { count }));
+}
+
+/**
+ * Works out the next date Actual will store when a schedule's date is set.
+ *
+ * Reason: this is not always the first upcoming date. Actual takes the first occurrence from today
+ * and then moves it off the weekend, so it can land just before today; getScheduleDates leaves that
+ * one out, the app's recurrence picker handler does not. When a recurrence has ended, Actual stores
+ * its last date.
+ *
+ * @param date - The schedule's date or recurrence
+ * @returns The date in YYYY-MM-DD format, or null when the recurrence has no dates at all
+ */
+export function getNextScheduleDate(date: APIScheduleEntity['date']): Promise<string | null> {
+  if (typeof date === 'string') {
+    return Promise.resolve(date);
+  }
+  return getActualConnection().run(async (actualLib) => {
+    const picker = (await actualLib.send('schedule/get-upcoming-dates', { config: date, count: 1 })) as string[];
+    const upcoming = await api.getScheduleDates(date, { count: 1 });
+    const [next] = [...picker, ...upcoming].sort();
+    if (next) {
+      return next;
+    }
+    // Nothing is left, so the recurrence has an end and listing all its dates is bounded.
+    return (await api.getScheduleDates(date, { start: '1900-01-01' })).at(-1) ?? null;
+  });
 }
 
 /**

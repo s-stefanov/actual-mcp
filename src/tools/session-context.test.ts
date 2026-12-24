@@ -8,6 +8,7 @@ vi.mock('../actual-schedule-api.js', () => ({
   createSchedule: vi.fn(),
   deleteSchedule: vi.fn(),
   getUpcomingDates: vi.fn(),
+  getNextScheduleDate: vi.fn(),
   getTransactionsByIds: vi.fn(),
 }));
 vi.mock('./schedules/resolve-references.js', async (importOriginal) => ({

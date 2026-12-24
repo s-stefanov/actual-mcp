@@ -21,7 +21,6 @@ describe.skipIf(!ctx.syncId)('schedules (e2e)', () => {
   let otherSession: McpClientHandle;
   let scheduleId = '';
   let groceryTxnId = '';
-  let previewNextDate: string | null = null;
 
   const schedules = async (args: Record<string, unknown> = {}): Promise<ScheduleView[]> => {
     const res = await mcp.callTool('get-schedules', args);
@@ -68,12 +67,14 @@ describe.skipIf(!ctx.syncId)('schedules (e2e)', () => {
     expect(res.isError, res.text).toBe(false);
     const wouldCreate = JSON.parse(res.text).wouldCreate as ScheduleView;
     expect(wouldCreate.upcoming?.length).toBeGreaterThan(0);
-    previewNextDate = wouldCreate.nextDate;
 
     expect((await schedules()).some((s) => s.name === groceries.name)).toBe(false);
   });
 
   it('create-schedule persists, with names resolved and a category, and links a transaction', async () => {
+    const preview = await mcp.callTool('create-schedule', { ...groceries, dryRun: true });
+    const previewNextDate = JSON.parse(preview.text).wouldCreate.nextDate as string | null;
+
     const res = await mcp.callTool('create-schedule', {
       ...groceries,
       linkTransactionIds: [groceryTxnId],
