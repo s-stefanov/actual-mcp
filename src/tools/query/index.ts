@@ -30,6 +30,8 @@ const DESCRIPTION = [
   'limit defaults to 100 (no maximum); when rowCount equals limit, more rows may exist: raise limit or use offset.',
   'Without select, rows hold only id: list the fields you need.',
   'Select names must be plain identifiers; $literal and single quotes in values are rejected (use $like with ?, which matches one character, for a quote).',
+  'A string value starting with $ is read as a field reference ("$amount"); write \\$ for a literal $. Values cannot start with ":".',
+  'One operator per object: write a range as {"date": [{"$gte": "2026-01-01"}, {"$lte": "2026-01-31"}]}.',
 ].join(' ');
 
 export const schema = {

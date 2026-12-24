@@ -21,12 +21,24 @@ export interface ParsedQueryArgs {
 // compiler checks them against its schema.
 const ALIAS_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
+// Reason: the compiler's isKeyword() only quotes "group", so any other SQL keyword used as a
+// select name produces a syntax error. Its list is not exported; this covers the common ones.
+const RESERVED_ALIASES = new Set(
+  'all and as asc between by case cast desc distinct else end exists from group having in index is join like limit not null offset on or order select table then union when where'.split(
+    ' '
+  )
+);
+
 function assertSafeExpression(value: unknown): void {
   if (typeof value === 'string') {
     if (value.includes("'")) {
       throw new Error(
         'Single quotes are not allowed in query values; use $like with ? (one character) in their place ("%Joe?s%")'
       );
+    }
+    // Reason: the compiler reads a string starting with ":" as a named parameter, which is never bound.
+    if (value.startsWith(':')) {
+      throw new Error(`Values cannot start with ":" ("${value}"); use $like with a leading ? or % instead`);
     }
   } else if (Array.isArray(value)) {
     value.forEach(assertSafeExpression);
@@ -38,16 +50,50 @@ function assertSafeExpression(value: unknown): void {
   }
 }
 
+// Reason: compileOp drops $transform and then uses only the first remaining key, so
+// {"$gte": a, "$lte": b} would silently become just $gte. compileConditions ANDs an array of
+// operator objects for one field, so that is the form to point the caller to.
+function assertSingleOperator(field: string, cond: unknown): void {
+  if (!cond || typeof cond !== 'object' || Array.isArray(cond)) return;
+  const ops = Object.keys(cond).filter((key) => key !== '$transform');
+  if (ops.length > 1) {
+    throw new Error(
+      `Filter on "${field}" has more than one operator (${ops.join(', ')}); use one object per operator: {"${field}": [{"${ops[0]}": ...}, {"${ops[1]}": ...}]}`
+    );
+  }
+}
+
+function assertSingleOperators(conds: unknown): void {
+  if (Array.isArray(conds)) {
+    conds.forEach(assertSingleOperators);
+    return;
+  }
+  if (!conds || typeof conds !== 'object') return;
+  for (const [field, cond] of Object.entries(conds)) {
+    if (field === '$and' || field === '$or') assertSingleOperators(cond);
+    else if (Array.isArray(cond)) cond.forEach((c) => assertSingleOperator(field, c));
+    else assertSingleOperator(field, cond);
+  }
+}
+
 function assertSafeQuery(parsed: QueryArgs): void {
   for (const item of parsed.select ?? []) {
     if (typeof item === 'string') continue;
-    for (const alias of Object.keys(item)) {
-      if (!ALIAS_PATTERN.test(alias)) {
-        throw new Error(`Invalid select name "${alias}": use letters, digits and _ only`);
-      }
+    const aliases = Object.keys(item);
+    // Reason: the compiler only reads the first key of a select object and ignores the rest.
+    if (aliases.length !== 1) {
+      throw new Error('Each select object must have exactly one key: [{"a": "amount"}, {"b": "notes"}]');
+    }
+    const alias = aliases[0];
+    if (!ALIAS_PATTERN.test(alias)) {
+      throw new Error(`Invalid select name "${alias}": use letters, digits and _ only`);
+    }
+    if (RESERVED_ALIASES.has(alias.toLowerCase())) {
+      throw new Error(`Select name "${alias}" is a reserved SQL word; choose another name`);
     }
   }
   [parsed.select, parsed.filter, parsed.orderBy, parsed.groupBy].forEach(assertSafeExpression);
+  assertSingleOperators(parsed.filter);
 }
 
 function isNonNegativeInteger(value: unknown): boolean {

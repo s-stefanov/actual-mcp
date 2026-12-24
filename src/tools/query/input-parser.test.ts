@@ -94,6 +94,54 @@ describe('parseQueryArgs', () => {
     expect(() => parseQueryArgs({ table: 'transactions', filter })).toThrow('Single quotes are not allowed');
   });
 
+  it.each([
+    ['select', { select: [{ x: { $sum: "$amount' --" } }] }],
+    ['orderBy', { orderBy: [{ "notes' --": 'desc' }, "x'"] }],
+    ['$oneof', { filter: { payee: { $oneof: ['a', "b'"] } } }],
+  ])('rejects single quotes in %s', (_, extra) => {
+    expect(() => parseQueryArgs({ table: 'transactions', ...extra })).toThrow('Single quotes are not allowed');
+  });
+
+  it('rejects a filter object with two operators, pointing to the array form', () => {
+    const filter = { date: { $gte: '2026-01-01', $lte: '2026-01-31' } };
+    expect(() => parseQueryArgs({ table: 'transactions', filter })).toThrow(
+      'Filter on "date" has more than one operator ($gte, $lte); use one object per operator: {"date": [{"$gte": ...}, {"$lte": ...}]}'
+    );
+  });
+
+  it('rejects two operators nested in $and / $or and in the array form', () => {
+    const nested = { $and: [{ $or: { amount: { $lt: 0, $gt: -100 } } }] };
+    expect(() => parseQueryArgs({ table: 'transactions', filter: nested })).toThrow('more than one operator');
+    const inArray = { amount: [{ $lt: 0, $gt: -100 }] };
+    expect(() => parseQueryArgs({ table: 'transactions', filter: inArray })).toThrow('more than one operator');
+  });
+
+  it('accepts one operator plus $transform, and the array form', () => {
+    const filter = {
+      date: [{ $gte: '2026-01-01' }, { $lte: '2026-01-31' }],
+      notes: { $transform: '$lower', $like: '%rent%' },
+    };
+    expect(() => parseQueryArgs({ table: 'transactions', filter })).not.toThrow();
+  });
+
+  it.each([[{}], [{ a: '$amount', b: '$notes' }]])('rejects select object %j without exactly one key', (item) => {
+    expect(() => parseQueryArgs({ table: 'transactions', select: [item] })).toThrow(
+      'Each select object must have exactly one key'
+    );
+  });
+
+  it.each(['select', 'FROM'])('rejects reserved word %s as a select name', (alias) => {
+    expect(() => parseQueryArgs({ table: 'transactions', select: [{ [alias]: '$amount' }] })).toThrow(
+      'is a reserved SQL word'
+    );
+  });
+
+  it('rejects values starting with ":" (unbound named parameters)', () => {
+    expect(() => parseQueryArgs({ table: 'transactions', filter: { notes: ':)' } })).toThrow(
+      'Values cannot start with ":"'
+    );
+  });
+
   it('accepts aliases with underscores and digits', () => {
     expect(() => parseQueryArgs({ table: 'transactions', select: [{ total_2: { $sum: '$amount' } }] })).not.toThrow();
   });
