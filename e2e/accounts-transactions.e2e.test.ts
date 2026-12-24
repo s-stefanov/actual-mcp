@@ -125,4 +125,29 @@ describe.skipIf(!ctx.syncId)('accounts + transactions (e2e)', () => {
     const all = await mcp.callTool('get-transactions', { uncategorized: true });
     expect(all.text).not.toContain('Whole Foods');
   });
+
+  it('get-transactions returns a split whole when only a line matches, counted once', async () => {
+    // Reason: June 2024 holds no other Checking transactions, so this split is the only match.
+    const create = await mcp.callTool('create-transaction', {
+      account: ctx.ids.accounts['Checking'],
+      date: '2024-06-10',
+      amount: -5000,
+      subtransactions: [
+        { amount: -3000, category: ctx.ids.categories['Groceries'] },
+        { amount: -2000, category: ctx.ids.categories['Dining'] },
+      ],
+    });
+    expect(create.isError).toBe(false);
+
+    const res = await mcp.callTool('get-transactions', {
+      accountId: ctx.ids.accounts['Checking'],
+      startDate: '2024-06-01',
+      endDate: '2024-06-30',
+      categoryName: 'Groceries',
+    });
+    expect(res.isError).toBe(false);
+    expect(res.text).toContain('Showing 1–1 of 1 matching transactions.');
+    expect(res.text).toContain('(Split)');
+    expect(res.text.match(/\| ↳ /g)).toHaveLength(2);
+  });
 });
