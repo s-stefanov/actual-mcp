@@ -39,6 +39,16 @@ describe('getLoginMethods', () => {
     expect(fetchMock).toHaveBeenCalledWith(`${SERVER}/account/login-methods`, expect.anything());
   });
 
+  it('returns no methods when the endpoint is missing (404)', async () => {
+    stubFetch(new Response('Not Found', { status: 404 }));
+    await expect(getLoginMethods(SERVER)).resolves.toEqual([]);
+  });
+
+  it('rejects other non-OK answers instead of treating them as password-only', async () => {
+    stubFetch(new Response('Bad Gateway', { status: 502 }));
+    expect(await codeOf(getLoginMethods(SERVER))).toBe('unexpected-response');
+  });
+
   it('maps a network failure to network-failure', async () => {
     stubFetch(new TypeError('fetch failed'));
     expect(await codeOf(getLoginMethods(SERVER))).toBe('network-failure');

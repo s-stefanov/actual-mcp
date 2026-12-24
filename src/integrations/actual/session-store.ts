@@ -1,6 +1,8 @@
+import { randomBytes } from 'crypto';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { normalizeServerURL } from './login-broker.js';
 
 /** An Actual server session obtained through `login`, persisted between server runs. */
 export interface StoredSession {
@@ -41,8 +43,7 @@ export function readSession(dataDir: string): StoredSession | null {
  */
 export function sessionForServer(dataDir: string, serverURL: string): StoredSession | null {
   const stored = readSession(dataDir);
-  const trim = (u: string): string => u.replace(/\/+$/, '');
-  return stored && trim(stored.serverURL) === trim(serverURL) ? stored : null;
+  return stored && normalizeServerURL(stored.serverURL) === normalizeServerURL(serverURL) ? stored : null;
 }
 
 /** Persist the session with owner-only permissions (the token is a full-power Actual credential). */
@@ -51,9 +52,16 @@ export function writeSession(dataDir: string, session: StoredSession): void {
   const file = path.join(dataDir, SESSION_FILE);
   // Reason: write a fresh 0600 file and rename over the target. A plain writeFileSync would keep the
   // mode of a pre-existing looser file, and rename is atomic so readers never see a half-written token.
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(session), { mode: 0o600 });
-  fs.renameSync(tmp, file);
+  // 'wx' (O_EXCL) plus a random name: never follow a planted symlink or reuse someone else's file.
+  const tmp = `${file}.${randomBytes(8).toString('hex')}.tmp`;
+  try {
+    fs.writeFileSync(tmp, JSON.stringify(session), { mode: 0o600, flag: 'wx' });
+    fs.renameSync(tmp, file);
+  } catch (e) {
+    // Reason: a failed write or rename (full disk, Windows file lock) must not leave a copy of the token behind.
+    fs.rmSync(tmp, { force: true });
+    throw e;
+  }
 }
 
 /** Delete the stored session. No-op when none exists. */

@@ -34,11 +34,17 @@ export interface ActualUser {
 
 const REQUEST_TIMEOUT_MS = 15_000;
 
+/** The message of a thrown value, whether or not it is an Error. */
+export const errorMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
+/** Server URL without trailing slashes: the one form used to build requests and to match a saved session. */
+export const normalizeServerURL = (url: string): string => url.replace(/\/+$/, '');
+
 type Json = Record<string, unknown>;
 
 async function request(serverURL: string, path: string, init: RequestInit = {}): Promise<Response> {
   try {
-    return await fetch(`${serverURL.replace(/\/+$/, '')}${path}`, {
+    return await fetch(`${normalizeServerURL(serverURL)}${path}`, {
       ...init,
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
@@ -93,6 +99,9 @@ function assertValidReturnUrl(returnUrl: string): void {
 /** List the login methods the Actual server offers (`password`, `openid`, ...). */
 export async function getLoginMethods(serverURL: string): Promise<LoginMethod[]> {
   const res = await request(serverURL, '/account/login-methods');
+  // Reason: only a missing endpoint means a password-only server. A 5xx or proxy 401/403 must not silently
+  // downgrade an OpenID server to a password prompt (wasted lockout attempts, or a MITM-forced downgrade).
+  if (res.status === 404) return [];
   if (!res.ok) throw unexpected(res, 'Listing login methods failed');
   const body = await readJson(res);
   return Array.isArray(body.methods) ? (body.methods as LoginMethod[]) : [];

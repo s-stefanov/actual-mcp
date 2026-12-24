@@ -53,6 +53,24 @@ describe('session-store', () => {
     expect(fs.statSync(file).mode & 0o777).toBe(0o600);
   });
 
+  it.skipIf(process.platform === 'win32')('replaces a planted symlink instead of writing through it', () => {
+    const victim = path.join(dataDir, 'victim.txt');
+    fs.writeFileSync(victim, 'keep me');
+    const file = path.join(dataDir, 'mcp-session.json');
+    fs.symlinkSync(victim, file);
+    writeSession(dataDir, session);
+    expect(fs.readFileSync(victim, 'utf8')).toBe('keep me');
+    expect(fs.lstatSync(file).isSymbolicLink()).toBe(false);
+    expect(fs.readdirSync(dataDir).filter((n) => n.endsWith('.tmp'))).toEqual([]);
+  });
+
+  it('removes the temp file holding the token when the rename fails', () => {
+    // A non-empty directory at the target path makes the rename fail on every OS.
+    fs.mkdirSync(path.join(dataDir, 'mcp-session.json', 'blocker'), { recursive: true });
+    expect(() => writeSession(dataDir, session)).toThrow();
+    expect(fs.readdirSync(dataDir).filter((n) => n.endsWith('.tmp'))).toEqual([]);
+  });
+
   it('creates the data dir when it does not exist', () => {
     const nested = path.join(dataDir, 'nested', 'dir');
     writeSession(nested, session);

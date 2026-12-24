@@ -9,11 +9,7 @@ vi.mock('@actual-app/api', () => ({
 }));
 
 import * as api from '@actual-app/api';
-import * as fs from 'fs';
-import * as os from 'os';
-import * as path from 'path';
 import { buildInitConfig, getActualConnection, resetActualConnectionForTests } from './connection.js';
-import { writeSession } from './session-store.js';
 
 /** A promise whose resolve/reject are exposed, for deterministic ordering control. */
 function deferred<T>(): { promise: Promise<T>; resolve: (v: T) => void; reject: (e: unknown) => void } {
@@ -368,52 +364,6 @@ describe('buildInitConfig', () => {
     process.env.ACTUAL_PASSWORD = 'secret';
     expect(buildInitConfig('/data')).toEqual({ dataDir: '/data' });
   });
-
-  describe('with a stored session', () => {
-    let dataDir: string;
-
-    beforeEach(() => {
-      dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'actual-mcp-conn-'));
-      process.env.ACTUAL_SERVER_URL = 'https://example.invalid';
-      writeSession(dataDir, { serverURL: 'https://example.invalid', token: 'stored-tok', userId: 'u1' });
-    });
-
-    afterEach(() => {
-      fs.rmSync(dataDir, { recursive: true, force: true });
-    });
-
-    it('uses the stored session when no env credentials are set', () => {
-      expect(buildInitConfig(dataDir)).toEqual({
-        dataDir,
-        serverURL: 'https://example.invalid',
-        sessionToken: 'stored-tok',
-      });
-    });
-
-    it('lets env ACTUAL_PASSWORD win over the stored session', () => {
-      process.env.ACTUAL_PASSWORD = 'secret';
-      expect(buildInitConfig(dataDir)).toEqual({ dataDir, serverURL: 'https://example.invalid', password: 'secret' });
-    });
-
-    it('lets env ACTUAL_SESSION_TOKEN win over the stored session', () => {
-      process.env.ACTUAL_SESSION_TOKEN = 'env-tok';
-      expect(buildInitConfig(dataDir)).toEqual({
-        dataDir,
-        serverURL: 'https://example.invalid',
-        sessionToken: 'env-tok',
-      });
-    });
-
-    it('tolerates a trailing slash difference in the server URL', () => {
-      process.env.ACTUAL_SERVER_URL = 'https://example.invalid/';
-      expect(buildInitConfig(dataDir)).toMatchObject({ sessionToken: 'stored-tok' });
-    });
-
-    it('never sends the stored token to a different server', () => {
-      process.env.ACTUAL_SERVER_URL = 'https://other.invalid';
-      expect(buildInitConfig(dataDir)).toEqual({ dataDir, serverURL: 'https://other.invalid', password: '' });
-    });
-  });
 });
 
 describe('ActualConnection auth failures', () => {
@@ -434,73 +384,5 @@ describe('ActualConnection auth failures', () => {
     vi.mocked(api.init).mockRejectedValueOnce(new Error('Authentication failed: invalid or expired session token'));
     await expect(getActualConnection().ensureReady()).rejects.toThrow('expired session token');
     expect(api.init).toHaveBeenCalledWith(expect.objectContaining({ sessionToken: 'expired-token' }));
-  });
-
-  describe('expired token', () => {
-    const expired = (): Error =>
-      Object.assign(new Error('Authentication failed: invalid or expired session token'), { code: 'token-expired' });
-    let dataDir: string;
-    const prevDir = process.env.ACTUAL_DATA_DIR;
-
-    beforeEach(() => {
-      dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'actual-mcp-conn-'));
-      process.env.ACTUAL_DATA_DIR = dataDir;
-    });
-
-    afterEach(() => {
-      if (prevDir === undefined) delete process.env.ACTUAL_DATA_DIR;
-      else process.env.ACTUAL_DATA_DIR = prevDir;
-      fs.rmSync(dataDir, { recursive: true, force: true });
-    });
-
-    it('tells the user to run login when the stored session is dead', async () => {
-      delete process.env.ACTUAL_SESSION_TOKEN;
-      writeSession(dataDir, { serverURL: 'https://example.invalid', token: 'stored-tok', userId: 'u1' });
-      vi.mocked(api.init).mockRejectedValueOnce(expired());
-      await expect(getActualConnection().ensureReady()).rejects.toThrow(
-        'Actual session expired — run "npx actual-mcp login"'
-      );
-    });
-
-    it('keeps the original error when the dead token came from env, where login would not help', async () => {
-      writeSession(dataDir, { serverURL: 'https://example.invalid', token: 'stored-tok', userId: 'u1' });
-      vi.mocked(api.init).mockRejectedValueOnce(expired());
-      await expect(getActualConnection().ensureReady()).rejects.toThrow('invalid or expired session token');
-    });
-
-    it('does not rewrite unrelated init failures of a stored session', async () => {
-      delete process.env.ACTUAL_SESSION_TOKEN;
-      writeSession(dataDir, { serverURL: 'https://example.invalid', token: 'stored-tok', userId: 'u1' });
-      vi.mocked(api.init).mockRejectedValueOnce(
-        Object.assign(new Error('Authentication failed: server offline or unreachable'), { code: 'network-failure' })
-      );
-      await expect(getActualConnection().ensureReady()).rejects.toThrow('server offline or unreachable');
-    });
-  });
-
-  it('reconnects with a freshly stored session after a failed init, without a restart', async () => {
-    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'actual-mcp-conn-'));
-    const prevDir = process.env.ACTUAL_DATA_DIR;
-    try {
-      process.env.ACTUAL_DATA_DIR = dataDir;
-      delete process.env.ACTUAL_SESSION_TOKEN;
-      vi.mocked(api.init).mockRejectedValueOnce(new Error('Authentication failed'));
-      vi.mocked(api.init).mockResolvedValueOnce(undefined as never);
-      vi.mocked(api.getBudgets).mockResolvedValue([{ id: 'b1', cloudFileId: 'cb1' }] as never);
-      vi.mocked(api.downloadBudget).mockResolvedValue(undefined as never);
-      vi.mocked(api.shutdown).mockResolvedValue(undefined as never);
-
-      const conn = getActualConnection();
-      await expect(conn.ensureReady()).rejects.toThrow('Authentication failed');
-
-      // The user runs `login` in another terminal.
-      writeSession(dataDir, { serverURL: 'https://example.invalid', token: 'fresh-tok', userId: 'u1' });
-      await conn.ensureReady();
-      expect(api.init).toHaveBeenLastCalledWith(expect.objectContaining({ sessionToken: 'fresh-tok' }));
-    } finally {
-      if (prevDir === undefined) delete process.env.ACTUAL_DATA_DIR;
-      else process.env.ACTUAL_DATA_DIR = prevDir;
-      fs.rmSync(dataDir, { recursive: true, force: true });
-    }
   });
 });

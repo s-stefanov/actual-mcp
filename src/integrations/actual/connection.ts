@@ -1,6 +1,7 @@
 import * as api from '@actual-app/api';
 import * as fs from 'fs';
 import { BudgetFile } from '../../types.js';
+import { errorMessage } from './login-broker.js';
 import { resolveDataDir, sessionForServer } from './session-store.js';
 
 const DEFAULT_SYNC_TTL_MS = 60_000;
@@ -33,8 +34,6 @@ export function buildInitConfig(dataDir: string): InitConfig {
   if (stored) return { dataDir, serverURL, sessionToken: stored.token };
   return { dataDir, serverURL, password: '' };
 }
-
-const toMessage = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 type ConnectionState = 'idle' | 'initializing' | 'ready' | 'closing' | 'closed' | 'failed';
 type ActualApi = Awaited<ReturnType<typeof api.init>>;
@@ -235,9 +234,11 @@ export class ActualConnection {
       } catch (shutdownErr) {
         console.error('Error shutting down Actual Budget API after failed init:', shutdownErr);
       }
-      if (noCredential) {
-        // Reason: without a credential Actual answers with a misleading "No budgets found" / "Could not get remote files".
-        throw new Error(`Not logged in to Actual — run "npx actual-mcp login" (${toMessage(err)})`, { cause: err });
+      // Reason: without a credential Actual answers with a misleading "No budgets found" / "Could not get remote files".
+      // Other failures (wrong sync id, bad encryption password) keep their own message; login would not fix them.
+      const message = errorMessage(err);
+      if (noCredential && /^(No budgets found|Could not get remote files)/.test(message)) {
+        throw new Error(`Not logged in to Actual — run "npx actual-mcp login" (${message})`, { cause: err });
       }
       throw err;
     }

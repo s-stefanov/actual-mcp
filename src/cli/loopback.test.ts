@@ -29,6 +29,41 @@ describe('startLoopback', () => {
     await expect(fetch(`${lb.returnUrl}/openid-cb?token=tok-1`)).rejects.toThrow();
   });
 
+  it('redirects the callback to a token-free result page so the token leaves the address bar', async () => {
+    const lb = await start();
+    const res = await fetch(`${lb.returnUrl}/openid-cb?token=secret-tok`, { redirect: 'manual' });
+    expect(res.status).toBe(303);
+    expect(res.headers.get('cache-control')).toBe('no-store');
+    expect(res.headers.get('referrer-policy')).toBe('no-referrer');
+    const location = res.headers.get('location') ?? '';
+    expect(location).toBe(`/${NONCE}/done`);
+    const origin = new URL(lb.returnUrl).origin;
+    const done = await fetch(`${origin}${location}`);
+    expect(done.status).toBe(200);
+    expect(await done.text()).toContain('close this tab');
+    await expect(lb.done).resolves.toBeUndefined();
+  });
+
+  it('settles with the login outcome when the browser never follows the redirect', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const lb = await start(async () => {
+        throw new Error('nope');
+      });
+      const settled = expect(lb.done).rejects.toThrow('nope');
+      await fetch(`${lb.returnUrl}/openid-cb?token=t`, { redirect: 'manual' });
+      await vi.advanceTimersByTimeAsync(10_000);
+      await settled;
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('settles with a timeout even when the timeout is shorter than binding takes', async () => {
+    const lb = await start(undefined, 0);
+    await expect(lb.done).rejects.toThrow(/timed out/);
+  });
+
   it('rejects a wrong nonce and keeps waiting for the real callback', async () => {
     const onToken = vi.fn(async () => undefined);
     const lb = await start(onToken);

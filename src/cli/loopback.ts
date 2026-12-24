@@ -22,15 +22,16 @@ const escapeHtml = (s: string): string => s.replace(/[&<>"]/g, (c) => `&#${c.cha
 const page = (message: string): string =>
   `<!doctype html><meta charset="utf-8"><title>actual-mcp</title><p>${message}</p>`;
 
-function reply(res: http.ServerResponse, status: number, html: string, onFlushed?: () => void): void {
-  res.writeHead(status, {
-    'Content-Type': 'text/html; charset=utf-8',
-    'Cache-Control': 'no-store',
-    // Reason: the callback URL carries a session token; never leak it through a Referer header.
-    'Referrer-Policy': 'no-referrer',
-  });
-  res.end(html, onFlushed);
+// Reason: the callback URL carries a session token; never cache it or leak it through a Referer header.
+const NO_LEAK = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
+
+function reply(res: http.ServerResponse, status: number, html: string): void {
+  res.writeHead(status, { ...NO_LEAK, 'Content-Type': 'text/html; charset=utf-8' });
+  res.end(html);
 }
+
+// Reason: how long to keep listening for a browser that got the redirect but never asks for the result page.
+const RESULT_GRACE_MS = 10_000;
 
 /**
  * One-shot HTTP listener on `localhost` that receives Actual's `/<nonce>/openid-cb?token=` redirect.
@@ -40,7 +41,10 @@ function reply(res: http.ServerResponse, status: number, html: string, onFlushed
  */
 export async function startLoopback({ nonce, timeoutMs, onToken }: LoopbackOptions): Promise<Loopback> {
   const callbackPath = `/${nonce}/openid-cb`;
+  const resultPath = `/${nonce}/done`;
   let claimed = false;
+  let result: { status: number; html: string; err?: Error } | undefined;
+  let graceTimer: NodeJS.Timeout | undefined;
   let settled = false;
   let servers: http.Server[] = [];
   let settle!: (err?: Error) => void;
@@ -54,6 +58,12 @@ export async function startLoopback({ nonce, timeoutMs, onToken }: LoopbackOptio
       url = new URL(req.url ?? '/', 'http://localhost');
     } catch {
       return reply(res, 404, page('Not found'));
+    }
+    if (result && req.method === 'GET' && url.pathname === resultPath) {
+      const { status, html, err } = result;
+      result = undefined;
+      res.once('close', () => end(err));
+      return reply(res, status, html);
     }
     if (claimed || req.method !== 'GET' || url.pathname !== callbackPath) {
       return reply(res, 404, page('Not found'));
@@ -74,17 +84,26 @@ export async function startLoopback({ nonce, timeoutMs, onToken }: LoopbackOptio
     );
   };
 
-  /** Answer the browser, then settle. Settles on the socket closing too: a browser that dropped away never flushes. */
+  /**
+   * Redirect the browser to a token-free result page, then settle once that page is served.
+   *
+   * Reason: answering the callback with a page would leave the token URL in the address bar and as a
+   * visible history entry; a 303 makes it a redirect hop. Settles right away if the browser dropped away,
+   * and after a grace period if it never follows the redirect (the CLI exits as soon as `done` settles).
+   */
   function finish(res: http.ServerResponse, status: number, html: string, err?: Error): void {
     if (res.destroyed) return end(err);
-    res.once('close', () => end(err));
-    reply(res, status, html);
+    result = { status, html, err };
+    res.writeHead(303, { ...NO_LEAK, Location: resultPath });
+    res.end();
+    graceTimer = setTimeout(() => end(err), RESULT_GRACE_MS);
   }
 
   function end(err?: Error): void {
     if (settled) return;
     settled = true;
     clearTimeout(timer);
+    clearTimeout(graceTimer);
     let open = servers.length;
     for (const server of servers) {
       server.close(() => {
@@ -95,17 +114,12 @@ export async function startLoopback({ nonce, timeoutMs, onToken }: LoopbackOptio
     }
   }
 
+  const port = await bindLoopback(handler, (bound) => (servers = bound));
+  // Reason: arm only once bound; firing earlier would end() with no servers to close, and `done` would never settle.
   const timer = setTimeout(
     () => end(new Error(`Login timed out after ${Math.round(timeoutMs / 1000)}s; run login again`)),
     timeoutMs
   );
-  let port: number;
-  try {
-    port = await bindLoopback(handler, (bound) => (servers = bound));
-  } catch (e) {
-    clearTimeout(timer);
-    throw e;
-  }
   return { returnUrl: `http://localhost:${port}/${nonce}`, done, close: () => end() };
 }
 
