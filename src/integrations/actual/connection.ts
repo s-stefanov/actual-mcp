@@ -22,17 +22,15 @@ export function buildInitConfig(dataDir: string): InitConfig {
   const serverURL = process.env.ACTUAL_SERVER_URL;
   // Reason: InitConfig is a discriminated union in 26.x — NoServerConfig forbids serverURL/password,
   // and password and sessionToken are mutually exclusive.
-  // Reason: Actual logs to stdout by default, which is the MCP message channel in stdio mode.
-  const base = { dataDir, verbose: false };
-  if (!serverURL) return base;
+  if (!serverURL) return { dataDir };
   const sessionToken = process.env.ACTUAL_SESSION_TOKEN;
   if (sessionToken) {
     if (process.env.ACTUAL_PASSWORD) {
       console.error('Both ACTUAL_SESSION_TOKEN and ACTUAL_PASSWORD are set; using ACTUAL_SESSION_TOKEN.');
     }
-    return { ...base, serverURL, sessionToken };
+    return { dataDir, serverURL, sessionToken };
   }
-  return { ...base, serverURL, password: process.env.ACTUAL_PASSWORD ?? '' };
+  return { dataDir, serverURL, password: process.env.ACTUAL_PASSWORD ?? '' };
 }
 
 /**

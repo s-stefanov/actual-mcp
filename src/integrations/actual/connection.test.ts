@@ -417,7 +417,6 @@ describe('buildInitConfig', () => {
     process.env.ACTUAL_SESSION_TOKEN = 'token-123';
     expect(buildInitConfig('/data')).toEqual({
       dataDir: '/data',
-      verbose: false,
       serverURL: 'https://example.invalid',
       sessionToken: 'token-123',
     });
@@ -430,7 +429,6 @@ describe('buildInitConfig', () => {
     process.env.ACTUAL_PASSWORD = 'secret';
     expect(buildInitConfig('/data')).toEqual({
       dataDir: '/data',
-      verbose: false,
       serverURL: 'https://example.invalid',
       sessionToken: 'token-123',
     });
@@ -442,7 +440,6 @@ describe('buildInitConfig', () => {
     process.env.ACTUAL_PASSWORD = 'secret';
     expect(buildInitConfig('/data')).toEqual({
       dataDir: '/data',
-      verbose: false,
       serverURL: 'https://example.invalid',
       password: 'secret',
     });
@@ -451,7 +448,7 @@ describe('buildInitConfig', () => {
   it('ignores credentials when no server URL is set', () => {
     process.env.ACTUAL_SESSION_TOKEN = 'token-123';
     process.env.ACTUAL_PASSWORD = 'secret';
-    expect(buildInitConfig('/data')).toEqual({ dataDir: '/data', verbose: false });
+    expect(buildInitConfig('/data')).toEqual({ dataDir: '/data' });
   });
 });
 
