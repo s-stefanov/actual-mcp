@@ -8,10 +8,18 @@ vi.mock('@actual-app/api', () => ({
   shutdown: vi.fn(),
   getAccounts: vi.fn(),
   getAccountBalance: vi.fn(),
+  aqlQuery: vi.fn(),
 }));
 
 import * as api from '@actual-app/api';
-import { getAccounts, getAccountBalance, getReports, initActualApi, shutdownActualApi } from './actual-api.js';
+import {
+  getAccounts,
+  getAccountBalance,
+  getReports,
+  initActualApi,
+  runAqlQuery,
+  shutdownActualApi,
+} from './actual-api.js';
 import { getActualConnection, resetActualConnectionForTests } from './integrations/actual/connection.js';
 
 describe('initActualApi syncing', () => {
@@ -127,5 +135,26 @@ describe('actual-api wrappers delegate through the connection', () => {
 
     expect(run).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenCalledWith('report/get', undefined);
+  });
+
+  it('runAqlQuery returns the data field of the aqlQuery result', async () => {
+    const q = vi.fn().mockReturnValue('built-query');
+    vi.mocked(api.init).mockResolvedValue({ q } as never);
+    vi.mocked(api.aqlQuery).mockResolvedValue({ data: [{ id: 'a' }] } as never);
+    const build = vi.fn((factory: typeof q) => factory('transactions'));
+
+    const result = await runAqlQuery(build as never);
+
+    expect(result).toEqual([{ id: 'a' }]);
+    expect(build).toHaveBeenCalledTimes(1);
+    expect(build).toHaveBeenCalledWith(q);
+    expect(api.aqlQuery).toHaveBeenCalledWith('built-query');
+  });
+
+  it('runAqlQuery propagates aqlQuery errors', async () => {
+    vi.mocked(api.init).mockResolvedValue({ q: vi.fn() } as never);
+    vi.mocked(api.aqlQuery).mockRejectedValue(new Error('Field "nope" does not exist'));
+
+    await expect(runAqlQuery(() => undefined as never)).rejects.toThrow('Field "nope" does not exist');
   });
 });
