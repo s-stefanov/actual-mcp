@@ -179,6 +179,8 @@ The server keeps one shared Actual connection for its entire lifetime and serial
 
 `query` runs a read-only [ActualQL](https://actualbudget.org/docs/api/actual-ql/) query and returns JSON (`{ rows, rowCount, limit, offset }`, or `{ count }` with `count: true`). It takes the same JSON keys as `actual query run` in `@actual-app/cli`: `table`, `select`, `filter`, `orderBy`, `groupBy`, `limit`, `offset`, plus `count` and `splits`. Tables are limited to `transactions`, `accounts`, `categories`, `payees`, `rules` and `schedules`. It is available without `--enable-write`. Select names must be plain identifiers, and `$literal` and single quotes in values are rejected, because ActualQL writes them into SQL unescaped; match a quote with `$like` and `?`, its one-character wildcard (`"%Joe?s%"`). A string value starting with `$` is read as a field reference (`"$amount"`); write `\$` (`"\\$"` in JSON) for a literal `$`. Values starting with `:` are rejected, since ActualQL treats them as named parameters. Each filter operator object takes one operator, so write a range as `{ "date": [{ "$gte": "2026-01-01" }, { "$lte": "2026-01-31" }] }`; each select object takes one key, and select names cannot be SQL reserved words such as `select` or `from`.
 
+Each object in an `$or` list takes one key; to AND fields inside a branch, write `{ "$or": [{ "$and": [{ "a": 1 }, { "b": 2 }] }, { "c": 3 }] }`. `$oneof` is for ids and text only and takes its values literally (no `\$` escape); for amounts, dates, booleans or `null`, use `$or`. `$regexp` and `$notregexp` are rejected and `$like` takes at most two `%` wildcards, because a slow pattern would block the server.
+
 Joins can also read `category_groups` (via `category.group.*`) and `account_groups` (via `account.account_group_id.*`, or `account_group_id` on `accounts`), which hold only names and sort order.
 
 Amounts are integer cents. `limit` defaults to 100. For transactions, `splits` defaults to `inline` (split lines, no parents); use `grouped` to get whole splits. To list transactions or find uncategorized ones, `get-transactions` is usually the better fit.
@@ -204,8 +206,20 @@ Count of uncategorized transactions, using Actual's own Uncategorized rules:
     "account.offbudget": false,
     "category": null,
     "is_parent": false,
-    "$or": [{ "payee.transfer_acct.offbudget": true, "payee.transfer_acct": null }]
+    "$or": [{ "payee.transfer_acct.offbudget": true }, { "payee.transfer_acct": null }]
   }
+}
+```
+
+Net total per month, highest first (`orderBy` does not know select names, so repeat the aggregate):
+
+```json
+{
+  "table": "transactions",
+  "filter": { "is_parent": false },
+  "select": [{ "month": { "$month": "$date" } }, { "total": { "$sum": "$amount" } }],
+  "groupBy": [{ "$month": "$date" }],
+  "orderBy": [{ "$sum": "$amount", "$dir": "desc" }]
 }
 ```
 

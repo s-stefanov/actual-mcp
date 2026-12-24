@@ -42,8 +42,13 @@ export const QueryArgsSchema = z.strictObject({
   orderBy: z
     .array(AqlExpressionSchema)
     .optional()
-    .describe('Sort order: field names (ascending) or {"field": "desc"} objects.'),
-  groupBy: z.array(z.string()).optional().describe('Field names to group by, used with aggregates in select.'),
+    .describe(
+      'Sort order: field names (ascending), {"field": "desc"}, or an aggregate {"$sum": "$amount", "$dir": "desc"}. Select names do not work here.'
+    ),
+  groupBy: z
+    .array(AqlExpressionSchema)
+    .optional()
+    .describe('Field names or functions ({"$month": "$date"}) to group by. Needs select.'),
   limit: z.number().int().min(1).optional().describe('Maximum rows to return. Defaults to 100; no maximum.'),
   offset: z.number().int().min(0).optional().describe('Rows to skip, for paging. Defaults to 0.'),
   count: z

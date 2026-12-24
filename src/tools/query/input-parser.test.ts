@@ -145,4 +145,71 @@ describe('parseQueryArgs', () => {
   it('accepts aliases with underscores and digits', () => {
     expect(() => parseQueryArgs({ table: 'transactions', select: [{ total_2: { $sum: '$amount' } }] })).not.toThrow();
   });
+
+  it.each([
+    ['multi-key $or branch', { $or: [{ amount: 1, date: '2026-01-01' }, { amount: 2 }] }, 'exactly one key'],
+    ['empty $or', { $or: [] }, 'non-empty list'],
+    ['null $or', { $or: null }, 'non-empty list'],
+    ['empty $or branch', { $or: [{}, { amount: 2 }] }, 'non-empty list'],
+    ['empty field list', { category: [] }, 'non-empty list'],
+    ['plain values in a field list', { amount: [1, 2] }, 'non-empty list'],
+    ['$oneof number', { amount: { $oneof: [-1000] } }, 'only matches ids and plain text'],
+    ['$oneof amount as text', { amount: { $oneof: ['-1000'] } }, 'only matches ids and plain text'],
+    ['$oneof date', { date: { $oneof: ['2026-01-01'] } }, 'only matches ids and plain text'],
+    ['$oneof null', { category: { $oneof: [null] } }, 'only matches ids and plain text'],
+    ['$oneof escaped $', { notes: { $oneof: ['\\$5'] } }, 'only matches ids and plain text'],
+    ['$regexp', { notes: { $regexp: '^(a+)+$' } }, '$regexp is not supported'],
+    ['nested $notregexp', { $and: [{ notes: { $notregexp: 'a' } }] }, '$notregexp is not supported'],
+    ['too many wildcards', { notes: { $like: '%a%b%' } }, 'at most 2 %'],
+    ['computed $like pattern', { notes: { $like: { $lower: '%a%b%' } } }, 'needs a text pattern'],
+    ['two functions in a value', { amount: { $gt: { $neg: 1, $abs: 2 } } }, 'exactly one key'],
+  ])('rejects filter: %s', (_, filter, message) => {
+    expect(() => parseQueryArgs({ table: 'transactions', filter })).toThrow(message);
+  });
+
+  it.each([
+    ['$and branches in $or', { $or: [{ $and: [{ amount: 1 }, { date: '2026-01-01' }] }, { amount: 2 }] }],
+    ['object form of $or', { $or: { amount: 1, category: null } }],
+    ['$oneof ids', { category: { $oneof: ['id-1', 'id-2'] } }],
+    ['two wildcards and an escaped one', { notes: { $like: '%a\\%b%' } }],
+  ])('accepts filter: %s', (_, filter) => {
+    expect(() => parseQueryArgs({ table: 'transactions', filter })).not.toThrow();
+  });
+
+  it.each([
+    ['select', { select: [{ x: { $sum: '$amount', $count: '$id' } }] }, 'exactly one key'],
+    ['orderBy', { orderBy: [{ $sum: '$amount', $count: '$id', $dir: 'desc' }] }, 'exactly one key'],
+    ['groupBy', { select: ['id'], groupBy: [{ $month: '$date', $year: '$date' }] }, 'exactly one key'],
+    [
+      '$condition',
+      { select: [{ x: { $condition: { amount: { $gt: 1, $lt: 5 } } } }] },
+      'Filter on "amount" has more than one operator',
+    ],
+  ])('rejects ignored keys in %s', (_, extra, message) => {
+    expect(() => parseQueryArgs({ table: 'transactions', ...extra })).toThrow(message);
+  });
+
+  it.each([{}, { select: [] }])('rejects groupBy without select fields (%j)', (extra) => {
+    expect(() => parseQueryArgs({ table: 'transactions', groupBy: ['category'], ...extra })).toThrow(
+      'groupBy needs select'
+    );
+  });
+
+  it('accepts grouping by month and sorting by an aggregate', () => {
+    const args = {
+      table: 'transactions',
+      select: [{ month: { $month: '$date' } }, { total: { $sum: '$amount' } }],
+      groupBy: [{ $month: '$date' }],
+      orderBy: [{ $sum: '$amount', $dir: 'desc' }, { date: 'asc' }],
+    };
+    expect(parseQueryArgs(args)).toMatchObject(args);
+  });
+
+  it.each(['group', 'desc', 'end', 'offset'])('accepts %s as a select name', (alias) => {
+    expect(() => parseQueryArgs({ table: 'categories', select: [{ [alias]: 'name' }] })).not.toThrow();
+  });
+
+  it.each(['GROUP', 'transaction', 'values'])('rejects %s as a select name', (alias) => {
+    expect(() => parseQueryArgs({ table: 'categories', select: [{ [alias]: 'name' }] })).toThrow('reserved SQL word');
+  });
 });

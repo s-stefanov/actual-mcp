@@ -6,8 +6,8 @@ import { errorFromCatch, successWithJson } from '../../utils/response.js';
 import { QueryArgsSchema, type QueryArgs, type ToolInput } from '../../types.js';
 import { parseQueryArgs, type ParsedQueryArgs } from './input-parser.js';
 
-const UNCATEGORIZED_HINT =
-  '{"account.offbudget": false, "category": null, "is_parent": false, "$or": [{"payee.transfer_acct.offbudget": true, "payee.transfer_acct": null}]}';
+export const UNCATEGORIZED_HINT =
+  '{"account.offbudget": false, "category": null, "is_parent": false, "$or": [{"payee.transfer_acct.offbudget": true}, {"payee.transfer_acct": null}]}';
 
 // Reason: field names are taken from the 26.x AQL schema (@actual-app/core
 // src/server/aql/schema/index.ts) so the agent needs no extra round trip to discover them.
@@ -22,16 +22,19 @@ const DESCRIPTION = [
   'rules: id, stage, conditions_op, conditions, actions.',
   'schedules: id, name, rule, next_date, completed, posts_transaction.',
   'Joined fields work with dots: payee.name, category.name, category.group.name, account.name, account.offbudget, payee.transfer_acct.',
-  'Filter operators: $eq $ne $lt $lte $gt $gte $oneof $like $notlike $regexp $notregexp, combined with $and / $or. Aggregates in select: $sum, $count.',
+  'Filter operators: $eq $ne $lt $lte $gt $gte $oneof $like $notlike, combined with $and / $or. $like takes at most 2 % wildcards. Aggregates in select: $sum, $count.',
   'Pitfalls: amounts are integer cents (-1234 = -12.34). splits defaults to "inline" (split lines, no parents); use "grouped" for whole splits.',
   'Filter is_parent: false when summing so splits are not counted twice. count in grouped mode counts split lines.',
-  'count ignores limit, offset and orderBy, and cannot be combined with select or groupBy. date.month / date.year are not supported: filter a date range and bucket yourself.',
+  'count ignores limit, offset and orderBy, and cannot be combined with select or groupBy. For totals per month or year use {"$month": "$date"} or {"$year": "$date"}: select [{"month": {"$month": "$date"}}, {"total": {"$sum": "$amount"}}] with groupBy [{"$month": "$date"}].',
+  'orderBy does not know select names: sort by a total with {"$sum": "$amount", "$dir": "desc"}.',
   `Uncategorized means Actual's full filter ${UNCATEGORIZED_HINT}, not just category: null.`,
   'limit defaults to 100 (no maximum); when rowCount equals limit, more rows may exist: raise limit or use offset.',
   'Without select, rows hold only id: list the fields you need.',
   'Select names must be plain identifiers; $literal and single quotes in values are rejected (use $like with ?, which matches one character, for a quote).',
   'A string value starting with $ is read as a field reference ("$amount"); write \\$ for a literal $. Values cannot start with ":".',
   'One operator per object: write a range as {"date": [{"$gte": "2026-01-01"}, {"$lte": "2026-01-31"}]}.',
+  'One key per object in an $or list; AND inside a branch is {"$or": [{"$and": [{"a": 1}, {"b": 2}]}, {"c": 3}]}.',
+  '$oneof is for ids and text only and takes values literally (no \\$ escape); for amounts, dates, booleans or null use $or.',
 ].join(' ');
 
 export const schema = {
@@ -48,7 +51,7 @@ function buildQuery(q: AqlQueryFactory, args: ParsedQueryArgs): AqlQuery {
 
   if (args.select) query = query.select(args.select as Parameters<AqlQuery['select']>[0]);
   if (args.orderBy) query = query.orderBy(args.orderBy as Parameters<AqlQuery['orderBy']>[0]);
-  if (args.groupBy) query = query.groupBy(args.groupBy);
+  if (args.groupBy) query = query.groupBy(args.groupBy as Parameters<AqlQuery['groupBy']>[0]);
   return query.limit(args.limit).offset(args.offset);
 }
 

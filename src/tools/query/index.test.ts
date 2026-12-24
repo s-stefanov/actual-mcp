@@ -4,7 +4,8 @@ vi.mock('../../actual-api.js', () => ({ runAqlQuery: vi.fn() }));
 
 import * as actualApi from '../../actual-api.js';
 import { runAqlQuery } from '../../actual-api.js';
-import { handler, schema } from './index.js';
+import { handler, schema, UNCATEGORIZED_HINT } from './index.js';
+import { parseQueryArgs } from './input-parser.js';
 
 type Call = [string, ...unknown[]];
 
@@ -139,6 +140,11 @@ describe('query tool', () => {
 
     [...rowCalls, ...countCalls].forEach(([method]) => expect(ALLOWED_METHODS).toContain(method));
     expect(Object.keys(actualApi)).toEqual(['runAqlQuery']);
+  });
+
+  it('documents an uncategorized filter that the parser accepts', () => {
+    const filter = JSON.parse(UNCATEGORIZED_HINT);
+    expect(parseQueryArgs({ table: 'transactions', count: true, filter }).filter).toEqual(filter);
   });
 
   it('steers agents back to get-transactions and lists the pitfalls', () => {
