@@ -69,4 +69,16 @@ describe.skipIf(!ctx.syncId)('accounts + transactions (e2e)', () => {
     expect(read.isError).toBe(false);
     expect(read.text).toContain(token);
   });
+
+  it('query lists seeded payees (read-only ActualQL, JSON)', async () => {
+    const res = await mcp.callTool('query', { table: 'payees', select: ['name'] });
+    expect(res.isError).toBe(false);
+    const body = JSON.parse(res.text) as { rows: Array<{ name: string }> };
+    expect(body.rows.map((r) => r.name)).toContain('Whole Foods');
+  });
+
+  it('query rejects a table outside the allowlist (failure path)', async () => {
+    const res = await mcp.callTool('query', { table: 'preferences' });
+    expect(res.isError).toBe(true);
+  });
 });

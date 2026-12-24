@@ -39,6 +39,12 @@ describe('setupTools', () => {
     NEW_READ_TOOLS.forEach((name) => expect(names).toContain(name));
   });
 
+  it('exposes the read-only query tool without write access', () => {
+    const names = listTools(false).tools.map((t) => t.name);
+
+    expect(names).toContain('query');
+  });
+
   it('withholds every mutating report and dashboard tool in read-only mode', () => {
     const names = listTools(false).tools.map((t) => t.name);
 

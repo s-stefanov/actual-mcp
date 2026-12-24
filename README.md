@@ -22,6 +22,7 @@ The Actual Budget MCP Server allows you to interact with your personal financial
 - **`create-transaction`** - Create a new transaction in an account with optional category, payee, and notes
 - **`update-transaction`** - Update an existing transaction with new category, payee, notes, or amount
 - **`get-accounts`** - Retrieve a list of all accounts with their current balance and ID
+- **`query`** - Run a read-only ActualQL query for anything the other tools don't cover (totals, counts, grouping). See [The `query` tool](#the-query-tool)
 - **`balance-history`** - View account balance changes over time
 
 #### Reporting & Analytics
@@ -173,6 +174,50 @@ The server keeps one shared Actual connection for its entire lifetime and serial
 - Closed on-budget accounts remain included in historical reports; closed off-budget accounts stay excluded by default.
 - Monthly income follows Actual's income-group metadata. Refunds net against expenses, zero-activity months count in averages, and uncategorized transfer pairs are skipped.
 - The former Investments bucket is removed from monthly summaries.
+
+### The `query` tool
+
+`query` runs a read-only [ActualQL](https://actualbudget.org/docs/api/actual-ql/) query and returns JSON (`{ rows, rowCount, limit, offset }`, or `{ count }` with `count: true`). It takes the same JSON keys as `actual query run` in `@actual-app/cli`: `table`, `select`, `filter`, `orderBy`, `groupBy`, `limit`, `offset`, plus `count` and `splits`. Tables are limited to `transactions`, `accounts`, `categories`, `payees`, `rules` and `schedules`. It is available without `--enable-write`.
+
+Amounts are integer cents. `limit` defaults to 100. For transactions, `splits` defaults to `inline` (split lines, no parents); use `grouped` to get whole splits. To list transactions or find uncategorized ones, `get-transactions` is usually the better fit.
+
+Spending by category group:
+
+```json
+{
+  "table": "transactions",
+  "filter": { "is_parent": false, "amount": { "$lt": 0 }, "date": { "$gte": "2026-01-01" } },
+  "groupBy": ["category.group.name"],
+  "select": ["category.group.name", { "total": { "$sum": "$amount" } }]
+}
+```
+
+Count of uncategorized transactions, using Actual's own Uncategorized rules:
+
+```json
+{
+  "table": "transactions",
+  "count": true,
+  "filter": {
+    "account.offbudget": false,
+    "category": null,
+    "is_parent": false,
+    "$or": [{ "payee.transfer_acct.offbudget": true, "payee.transfer_acct": null }]
+  }
+}
+```
+
+Largest purchases:
+
+```json
+{
+  "table": "transactions",
+  "filter": { "is_parent": false },
+  "select": ["date", "payee.name", "amount"],
+  "orderBy": ["amount"],
+  "limit": 10
+}
+```
 
 ## Usage with Claude Desktop
 

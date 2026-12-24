@@ -1,0 +1,70 @@
+// Read-only ActualQL pass-through, modelled on `actual query run` in @actual-app/cli
+import { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { toJSONSchema } from 'zod';
+import { runAqlQuery, type AqlQuery, type AqlQueryFactory } from '../../actual-api.js';
+import { errorFromCatch, successWithJson } from '../../utils/response.js';
+import { QueryArgsSchema, type QueryArgs, type ToolInput } from '../../types.js';
+import { parseQueryArgs, type ParsedQueryArgs } from './input-parser.js';
+
+const UNCATEGORIZED_HINT =
+  '{"account.offbudget": false, "category": null, "is_parent": false, "$or": [{"payee.transfer_acct.offbudget": true, "payee.transfer_acct": null}]}';
+
+// Reason: field names are taken from the 26.x AQL schema (@actual-app/core
+// src/server/aql/schema/index.ts) so the agent needs no extra round trip to discover them.
+const DESCRIPTION = [
+  'Run a read-only ActualQL query. Returns JSON: {rows, rowCount, limit, offset}, or {count} with count: true.',
+  'To list transactions, prefer get-transactions.',
+  'Tables and fields:',
+  'transactions: id, date, amount, payee, category, account, notes, cleared, reconciled, is_parent, is_child, parent_id, transfer_id, imported_id, imported_payee, schedule, starting_balance_flag, sort_order.',
+  'accounts: id, name, offbudget, closed, sort_order.',
+  'categories: id, name, group, is_income, hidden, sort_order.',
+  'payees: id, name, transfer_acct, favorite.',
+  'rules: id, stage, conditions_op, conditions, actions.',
+  'schedules: id, name, rule, next_date, completed, posts_transaction.',
+  'Joined fields work with dots: payee.name, category.name, category.group.name, account.name, account.offbudget, payee.transfer_acct.',
+  'Filter operators: $eq $ne $lt $lte $gt $gte $oneof $like $notlike $regexp $notregexp, combined with $and / $or. Aggregates in select: $sum, $count.',
+  'Pitfalls: amounts are integer cents (-1234 = -12.34). splits defaults to "inline" (split lines, no parents); use "grouped" for whole splits.',
+  'Filter is_parent: false when summing so splits are not counted twice. count in grouped mode counts split lines.',
+  'count ignores limit, offset and orderBy. date.month / date.year are not supported: filter a date range and bucket yourself.',
+  `Uncategorized means Actual's full filter ${UNCATEGORIZED_HINT}, not just category: null.`,
+  'limit defaults to 100 (no maximum); when rowCount equals limit, more rows may exist: raise limit or use offset.',
+].join(' ');
+
+export const schema = {
+  name: 'query',
+  description: DESCRIPTION,
+  inputSchema: toJSONSchema(QueryArgsSchema) as ToolInput,
+};
+
+function buildQuery(q: AqlQueryFactory, args: ParsedQueryArgs): AqlQuery {
+  let query = q(args.table);
+  if (args.filter) query = query.filter(args.filter);
+  if (args.splits) query = query.options({ splits: args.splits });
+  if (args.count) return query.calculate({ $count: '*' });
+
+  if (args.select) query = query.select(args.select as Parameters<AqlQuery['select']>[0]);
+  if (args.orderBy) query = query.orderBy(args.orderBy as Parameters<AqlQuery['orderBy']>[0]);
+  if (args.groupBy) query = query.groupBy(args.groupBy);
+  return query.limit(args.limit).offset(args.offset);
+}
+
+export async function handler(args: QueryArgs): Promise<CallToolResult> {
+  try {
+    const parsed = parseQueryArgs(args);
+    const data = await runAqlQuery((q) => buildQuery(q, parsed));
+    if (parsed.count) {
+      return successWithJson({ count: data });
+    }
+
+    const rows = (data ?? []) as unknown[];
+    return successWithJson({
+      rows,
+      rowCount: rows.length,
+      limit: parsed.limit,
+      offset: parsed.offset,
+      ...(rows.length === parsed.limit ? { note: 'More rows may exist: raise limit or use offset.' } : {}),
+    });
+  } catch (err) {
+    return errorFromCatch(err);
+  }
+}
