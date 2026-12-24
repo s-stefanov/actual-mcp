@@ -49,7 +49,9 @@ export const QueryArgsSchema = z.object({
   count: z
     .boolean()
     .optional()
-    .describe('Return {count} of matching rows instead of rows. Ignores limit, offset and orderBy; not with select.'),
+    .describe(
+      'Return {count} of matching rows instead of rows. Ignores limit, offset and orderBy; not with select or groupBy.'
+    ),
   splits: z
     .enum(['inline', 'grouped', 'all', 'none'])
     .optional()

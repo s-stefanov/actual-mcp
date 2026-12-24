@@ -47,6 +47,12 @@ describe('parseQueryArgs', () => {
     );
   });
 
+  it('rejects count combined with groupBy', () => {
+    expect(() => parseQueryArgs({ table: 'transactions', count: true, groupBy: ['category'] })).toThrow(
+      'count cannot be combined with groupBy; use select with {"n": {"$count": "$id"}} and groupBy instead'
+    );
+  });
+
   it('rejects splits on a table other than transactions', () => {
     expect(() => parseQueryArgs({ table: 'payees', splits: 'grouped' })).toThrow(
       'splits only applies to table "transactions"'

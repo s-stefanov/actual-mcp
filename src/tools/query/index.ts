@@ -25,7 +25,7 @@ const DESCRIPTION = [
   'Filter operators: $eq $ne $lt $lte $gt $gte $oneof $like $notlike $regexp $notregexp, combined with $and / $or. Aggregates in select: $sum, $count.',
   'Pitfalls: amounts are integer cents (-1234 = -12.34). splits defaults to "inline" (split lines, no parents); use "grouped" for whole splits.',
   'Filter is_parent: false when summing so splits are not counted twice. count in grouped mode counts split lines.',
-  'count ignores limit, offset and orderBy. date.month / date.year are not supported: filter a date range and bucket yourself.',
+  'count ignores limit, offset and orderBy, and cannot be combined with select or groupBy. date.month / date.year are not supported: filter a date range and bucket yourself.',
   `Uncategorized means Actual's full filter ${UNCATEGORIZED_HINT}, not just category: null.`,
   'limit defaults to 100 (no maximum); when rowCount equals limit, more rows may exist: raise limit or use offset.',
 ].join(' ');

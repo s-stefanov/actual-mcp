@@ -39,6 +39,12 @@ export function parseQueryArgs(args: unknown): ParsedQueryArgs {
   if (raw.count === true && raw.select !== undefined) {
     throw new Error('count cannot be combined with select');
   }
+  // Reason: calculate() ignores groupBy, so count + groupBy would silently return one overall number.
+  if (raw.count === true && raw.groupBy !== undefined) {
+    throw new Error(
+      'count cannot be combined with groupBy; use select with {"n": {"$count": "$id"}} and groupBy instead'
+    );
+  }
   if (raw.splits !== undefined && raw.table !== 'transactions') {
     throw new Error('splits only applies to table "transactions"');
   }
