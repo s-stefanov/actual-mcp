@@ -285,6 +285,7 @@ describe('TransactionGrouper', () => {
       { id: '1', account: 'acc1', date: '2023-01-01', amount: -100 },
       { id: '2', account: 'acc1', date: '2023-01-02', amount: -30 },
       { id: '3', account: 'acc1', date: '2023-01-03', amount: -50, category: 'cat1' },
+      { id: '4', account: 'acc1', date: '2023-01-04', amount: 10 },
     ];
 
     const result = grouper.groupByCategory(txs, mockGetCategoryName, mockGetGroupInfo, false, true);
@@ -294,8 +295,8 @@ describe('TransactionGrouper', () => {
       name: 'Uncategorized',
       group: 'Uncategorized',
       isIncome: false,
-      total: -130,
-      transactions: 2,
+      total: -120,
+      transactions: 3,
     });
     expect(result.cat1.total).toBe(-50);
   });
