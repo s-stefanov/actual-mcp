@@ -215,6 +215,14 @@ describe('actual-schedule-api', () => {
     expect(api.updateSchedule).toHaveBeenCalledWith('s1', { name: 'X' });
   });
 
+  it("keeps the message of Actual's structured errors when an update fails partway", async () => {
+    vi.mocked(api.updateRule).mockRejectedValueOnce({ type: 'APIError', message: 'Failed updating the rule' });
+
+    await expect(updateSchedule('s1', { name: 'X' }, { categoryId: 'c1' })).rejects.toThrow(
+      /^Failed updating the rule\. Part of the update/
+    );
+  });
+
   it('keeps only rules that link a schedule', async () => {
     const rules = await getScheduleRules();
 

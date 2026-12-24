@@ -7,6 +7,7 @@ import * as api from '@actual-app/api';
 import type { APIScheduleEntity } from '@actual-app/core/server/api-models';
 import type { RecurConfig, RuleActionEntity, RuleEntity } from '@actual-app/core/types/models';
 import { getActualConnection } from './integrations/actual/connection.js';
+import { errorMessage } from './utils/response.js';
 
 export type { APIScheduleEntity, RecurConfig };
 
@@ -242,7 +243,7 @@ export function createSchedule(schedule: NewSchedule, extras: ScheduleExtras = {
       await applyExtras(actualLib, id, extras);
     } catch (err) {
       const leftovers = await rollbackCreate(actualLib, id, linkIds);
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       throw leftovers.length > 0
         ? new Error(`${message}. Undoing the create was incomplete: ${leftovers.join('; ')}`)
         : err;
@@ -295,8 +296,9 @@ export function updateSchedule(id: string, fields: Partial<NewSchedule>, extras:
       await applyExtras(actualLib, id, extras);
     } catch (err) {
       // Reason: the steps before the failed one are saved, so the caller must not assume nothing changed.
-      const message = err instanceof Error ? err.message : String(err);
-      throw new Error(`${message}. Part of the update to schedule ${id} may be saved; check it with get-schedules.`);
+      const message = errorMessage(err);
+      const hint = 'check it with get-schedules, and linked transactions with query (transactions, field schedule)';
+      throw new Error(`${message}. Part of the update to schedule ${id} may be saved; ${hint}.`);
     }
   });
 }

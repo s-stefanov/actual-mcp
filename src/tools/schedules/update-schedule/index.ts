@@ -118,7 +118,6 @@ export async function handler(args: Record<string, unknown>): Promise<CallToolRe
       if ('error' in category) return errorFromCatch(category.error);
       categoryId = category.entity.id;
     }
-    if (categoryId === currentCategoryId) categoryId = undefined;
 
     const linkIds = [...new Set(input.linkTransactionIds ?? [])];
     if (linkIds.length > 0) {

@@ -71,14 +71,14 @@ export function error(message: string): CallToolResult {
 }
 
 /**
- * Create an error response from an Error object or any thrown value
+ * Get a readable message from anything thrown, including the API's structured errors.
+ *
  * @param err - The error object or value
- * @returns An error response object
+ * @returns The message
  */
-export function errorFromCatch(err: unknown): CallToolResult {
-  let message: string;
+export function errorMessage(err: unknown): string {
   if (err instanceof Error) {
-    message = err.message;
+    return err.message;
   } else if (
     typeof err === 'object' &&
     err !== null &&
@@ -87,20 +87,27 @@ export function errorFromCatch(err: unknown): CallToolResult {
   ) {
     // Reason: @actual-app/api throws structured objects like { type: 'APIError', message: '...' }
     // rather than Error instances. Extract the message field so errors are human-readable.
-    message = (err as Record<string, unknown>).message as string;
+    return (err as Record<string, unknown>).message as string;
   } else if (typeof err === 'object' && err !== null) {
     // Reason: plain objects like { error: 'out-of-sync-migrations' } stringify to
     // "[object Object]", hiding the cause. Serialize them instead.
     try {
-      message = JSON.stringify(err) ?? inspect(err);
+      return JSON.stringify(err) ?? inspect(err);
     } catch {
       // Circular structures and BigInt values make JSON.stringify throw.
-      message = inspect(err);
+      return inspect(err);
     }
-  } else {
-    message = String(err);
   }
-  return error(message);
+  return String(err);
+}
+
+/**
+ * Create an error response from an Error object or any thrown value
+ * @param err - The error object or value
+ * @returns An error response object
+ */
+export function errorFromCatch(err: unknown): CallToolResult {
+  return error(errorMessage(err));
 }
 
 /**

@@ -140,6 +140,12 @@ describe('update-schedule tool', () => {
     expect(body.after.nextDate).toBe('2099-01-03');
   });
 
+  it('writes a requested category even if it looks unchanged, since another client may have changed it', async () => {
+    await handler({ id: 's1', name: 'Fibre', category: 'Utilities' });
+
+    expect(updateSchedule).toHaveBeenCalledWith('s1', { name: 'Fibre' }, { categoryId: 'c1', linkTransactionIds: [] });
+  });
+
   it('removes the category with null and links transactions', async () => {
     vi.mocked(getTransactionsByIds).mockResolvedValue([
       { id: 't1', account: 'a1', date: '2026-12-03', amount: -4550, payee: 'p1', schedule: null },
