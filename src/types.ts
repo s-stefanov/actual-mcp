@@ -26,6 +26,40 @@ export const GetTransactionsArgsSchema = z.object({
 
 export type GetTransactionsArgs = z.infer<typeof GetTransactionsArgsSchema>;
 
+// Reason: matches the table allowlist of `actual query run` in @actual-app/cli. ActualQL
+// knows more tables, but `query` runs without write mode and nobody reviewed what they expose.
+export const QUERY_TABLES = ['transactions', 'accounts', 'categories', 'payees', 'rules', 'schedules'] as const;
+
+const AqlExpressionSchema = z.union([z.string(), z.record(z.string(), z.unknown())]);
+
+export const QueryArgsSchema = z.object({
+  table: z.enum(QUERY_TABLES).describe('Table to query.'),
+  select: z
+    .array(AqlExpressionSchema)
+    .optional()
+    .describe('Fields to return: names ("payee.name") or named aggregates ({"total": {"$sum": "$amount"}}).'),
+  filter: z.record(z.string(), z.unknown()).optional().describe('ActualQL filter object, passed as is.'),
+  orderBy: z
+    .array(AqlExpressionSchema)
+    .optional()
+    .describe('Sort order: field names (ascending) or {"field": "desc"} objects.'),
+  groupBy: z.array(z.string()).optional().describe('Field names to group by, used with aggregates in select.'),
+  limit: z.number().int().min(1).optional().describe('Maximum rows to return. Defaults to 100; no maximum.'),
+  offset: z.number().int().min(0).optional().describe('Rows to skip, for paging. Defaults to 0.'),
+  count: z
+    .boolean()
+    .optional()
+    .describe('Return {count} of matching rows instead of rows. Ignores limit, offset and orderBy; not with select.'),
+  splits: z
+    .enum(['inline', 'grouped', 'all', 'none'])
+    .optional()
+    .describe(
+      'transactions only. inline (default): split lines, no parents. grouped: whole splits. all: both. none: parents only.'
+    ),
+});
+
+export type QueryArgs = z.infer<typeof QueryArgsSchema>;
+
 export const SpendingByCategoryArgsSchema = z.object({
   startDate: z.string().optional(),
   endDate: z.string().optional(),
