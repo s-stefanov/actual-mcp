@@ -259,6 +259,8 @@ Add the following to your configuration...
 After saving the configuration, restart Claude Desktop.
 
 > 💡 `ACTUAL_DATA_DIR` is optional if you're using `ACTUAL_SERVER_URL`.
+>
+> Without `ACTUAL_SERVER_URL`, the budget is opened from `ACTUAL_DATA_DIR` and never synced. Edits made this way to a copy of a synced budget stay local and are not sent to the server later.
 
 > 💡 Use `--enable-write` to enable write-access tools.
 

@@ -8,6 +8,7 @@ export type ToolInput = Tool['inputSchema'];
 export interface BudgetFile {
   id?: string;
   cloudFileId?: string;
+  groupId?: string;
   name: string;
 }
 
