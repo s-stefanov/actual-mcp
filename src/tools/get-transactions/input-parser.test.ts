@@ -39,6 +39,12 @@ describe('GetTransactionsInputParser', () => {
     expect(result).toMatchObject({ categoryId: 'cat-1', offset: 200, limit: 50, uncategorized: false });
   });
 
+  it.each(['accountId', 'categoryId'])('rejects a single quote in %s (raw SQL in ActualQL)', (key) => {
+    expect(() => new GetTransactionsInputParser().parse({ [key]: "x' OR 1=1 --" })).toThrow(
+      `${key} must not contain single quotes`
+    );
+  });
+
   it('rejects categoryId together with categoryName', () => {
     expect(() => new GetTransactionsInputParser().parse({ categoryId: 'a', categoryName: 'b' })).toThrow(
       'Use either categoryId or categoryName, not both'

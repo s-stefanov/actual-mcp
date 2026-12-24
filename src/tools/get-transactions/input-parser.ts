@@ -52,6 +52,11 @@ export class GetTransactionsInputParser {
       offset: offset === undefined ? 0 : (offset as number),
     };
 
+    // Reason: ActualQL pastes values compared with id fields into SQL unescaped
+    // (@actual-app/core 26.x compiler.ts), and no Actual ID contains a quote.
+    for (const key of ['accountId', 'categoryId'] as const) {
+      if (parsed[key]?.includes("'")) throw new Error(`${key} must not contain single quotes`);
+    }
     if (parsed.categoryId !== undefined && parsed.categoryName !== undefined) {
       throw new Error('Use either categoryId or categoryName, not both');
     }
