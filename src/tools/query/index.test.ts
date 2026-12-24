@@ -153,5 +153,7 @@ describe('query tool', () => {
     expect(schema.description).toContain('get-transactions');
     expect(schema.description).toContain('integer cents');
     expect(schema.description).toContain('is_parent');
+    expect(schema.description).toContain('prefer get-transactions');
+    expect(schema.description).toContain("Actual's Uncategorized rules");
   });
 });

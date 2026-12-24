@@ -1,8 +1,6 @@
 // Fetches transactions and related data for get-transactions tool
 import { runAqlQuery } from '../../actual-api.js';
-import { fetchAllAccounts } from '../../core/data/fetch-accounts.js';
 import { fetchAllCategories, fetchAllCategoryGroups } from '../../core/data/fetch-categories.js';
-import { fetchAllTransactions, fetchTransactionsForAccount } from '../../core/data/fetch-transactions.js';
 import type { Transaction } from '../../core/types/domain.js';
 import type { ParsedGetTransactionsInput } from './input-parser.js';
 
@@ -12,14 +10,6 @@ export interface TransactionPage {
 }
 
 export class GetTransactionsDataFetcher {
-  async fetch(accountId: string | undefined, start: string, end: string): Promise<Transaction[]> {
-    if (accountId) {
-      return await fetchTransactionsForAccount(accountId, start, end);
-    }
-    const accounts = await fetchAllAccounts();
-    return await fetchAllTransactions(accounts, start, end);
-  }
-
   /**
    * Resolves the category filter to an ID, matching categoryName exactly (case-insensitive).
    *
