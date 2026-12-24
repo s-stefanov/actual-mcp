@@ -131,7 +131,9 @@ export async function handler(args: Record<string, unknown>, session?: ToolSessi
       .catch(() => undefined);
     return successWithJson({
       message: `Created schedule "${input.name}" (${id})`,
-      schedule: toScheduleView(created ?? { ...newSchedule, id }, categoryId, refs),
+      schedule: created
+        ? toScheduleView(created, categoryId, refs)
+        : { ...toScheduleView({ ...newSchedule, id }, categoryId, refs), nextDate: undefined },
       linkedTransactionIds: linkIds,
     });
   } catch (err) {

@@ -96,7 +96,9 @@ describe('create-schedule tool', () => {
 
     expect(result.isError).toBeFalsy();
     expect(session.createdScheduleIds.has('s-new')).toBe(true);
-    expect(JSON.parse(text(result)).schedule).toMatchObject({ id: 's-new', name: 'Mortgage' });
+    const { schedule } = JSON.parse(text(result));
+    expect(schedule).toMatchObject({ id: 's-new', name: 'Mortgage' });
+    expect(schedule).not.toHaveProperty('nextDate');
   });
 
   it('previews without saving on dryRun, with the next dates', async () => {

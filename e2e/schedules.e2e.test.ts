@@ -19,7 +19,6 @@ describe.skipIf(!ctx.syncId)('schedules (e2e)', () => {
   // Reason: two clients are two MCP sessions, so delete-schedule's per-session guard can be checked.
   let mcp: McpClientHandle;
   let otherSession: McpClientHandle;
-  let scheduleId = '';
   let groceryTxnId = '';
 
   const schedules = async (args: Record<string, unknown> = {}): Promise<ScheduleView[]> => {
@@ -58,6 +57,12 @@ describe.skipIf(!ctx.syncId)('schedules (e2e)', () => {
     recurrence: { frequency: 'monthly', start: '2030-01-31', monthDays: [-1], weekend: 'before' },
   };
 
+  const createFixture = async (name: string): Promise<string> => {
+    const res = await mcp.callTool('create-schedule', { ...groceries, name });
+    expect(res.isError, res.text).toBe(false);
+    return JSON.parse(res.text).schedule.id as string;
+  };
+
   it('get-schedules returns without error (happy path)', async () => {
     expect(Array.isArray(await schedules())).toBe(true);
   });
@@ -80,7 +85,7 @@ describe.skipIf(!ctx.syncId)('schedules (e2e)', () => {
       linkTransactionIds: [groceryTxnId],
     });
     expect(res.isError, res.text).toBe(false);
-    scheduleId = JSON.parse(res.text).schedule.id;
+    const scheduleId = JSON.parse(res.text).schedule.id as string;
 
     const found = (await schedules({ upcomingCount: 3 })).find((s) => s.id === scheduleId);
     expect(found?.category?.id).toBe(ctx.ids.categories['Groceries']);
@@ -100,6 +105,7 @@ describe.skipIf(!ctx.syncId)('schedules (e2e)', () => {
   });
 
   it('update-schedule changes the amount to a range, auto-posts and clears the category', async () => {
+    const scheduleId = await createFixture('E2E update');
     const res = await mcp.callTool('update-schedule', {
       id: scheduleId,
       amountRange: { min: -9_000, max: -8_000 },
@@ -123,6 +129,7 @@ describe.skipIf(!ctx.syncId)('schedules (e2e)', () => {
   });
 
   it('delete-schedule refuses another session, then deletes in the creating session', async () => {
+    const scheduleId = await createFixture('E2E delete');
     const refused = await otherSession.callTool('delete-schedule', { id: scheduleId });
     expect(refused.isError, refused.text).toBe(true);
     expect(refused.text).toContain('allowPreexisting');

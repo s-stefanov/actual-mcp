@@ -29,6 +29,9 @@ export interface LinkableTransaction {
   amount: number;
   payee: string | null;
   schedule: string | null;
+  /** For a transfer, the other side's transaction ID and the schedule that side is linked to. */
+  transfer_id?: string | null;
+  transfer_schedule?: string | null;
 }
 
 /**
@@ -57,19 +60,33 @@ type ActualLib = Awaited<ReturnType<typeof api.init>>;
 
 /**
  * Reads transactions by ID with raw calls, for use inside a queued operation.
+ *
+ * Reason: Actual copies a transaction's schedule to the other side of a transfer, so that side's
+ * schedule is read too; the link checks use it to avoid replacing a link there.
  */
 async function queryTransactions(actualLib: ActualLib, ids: string[]): Promise<LinkableTransaction[]> {
   if (ids.length === 0) {
     return [];
   }
-  const result = (await api.aqlQuery(
-    actualLib
-      .q('transactions')
-      .filter({ id: { $oneof: ids } })
-      .select(['id', 'account', 'date', 'amount', 'payee', 'schedule'])
-      .options({ splits: 'all' })
-  )) as { data: LinkableTransaction[] };
-  return result.data ?? [];
+  const read = async (wanted: string[]): Promise<LinkableTransaction[]> => {
+    const result = (await api.aqlQuery(
+      actualLib
+        .q('transactions')
+        .filter({ id: { $oneof: wanted } })
+        .select(['id', 'account', 'date', 'amount', 'payee', 'schedule', 'transfer_id'])
+        .options({ splits: 'all' })
+    )) as { data: LinkableTransaction[] };
+    return result.data ?? [];
+  };
+  const transactions = await read(ids);
+  const transferIds = transactions.flatMap((t) => (t.transfer_id ? [t.transfer_id] : []));
+  if (transferIds.length === 0) {
+    return transactions;
+  }
+  const otherSides = new Map((await read(transferIds)).map((t) => [t.id, t.schedule]));
+  return transactions.map((t) =>
+    t.transfer_id ? { ...t, transfer_schedule: otherSides.get(t.transfer_id) ?? null } : t
+  );
 }
 
 /**
@@ -104,6 +121,11 @@ export function findLinkProblem(
   if (linkedElsewhere.length > 0) {
     const list = linkedElsewhere.map((t) => `${t.id} (schedule ${t.schedule})`).join(', ');
     return `Already linked to another schedule: ${list}. Unlink it in Actual first.`;
+  }
+  const otherSideLinked = transactions.filter((t) => t.transfer_schedule && t.transfer_schedule !== scheduleId);
+  if (otherSideLinked.length > 0) {
+    const list = otherSideLinked.map((t) => `${t.id} (other side ${t.transfer_id}, schedule ${t.transfer_schedule})`);
+    return `The other side of a transfer is already linked to another schedule: ${list.join(', ')}. Unlink it in Actual first.`;
   }
   return null;
 }
@@ -269,7 +291,13 @@ export function updateSchedule(id: string, fields: Partial<NewSchedule>, extras:
     if (Object.keys(fields).length > 0) {
       await api.updateSchedule(id, fields);
     }
-    await applyExtras(actualLib, id, extras);
+    try {
+      await applyExtras(actualLib, id, extras);
+    } catch (err) {
+      // Reason: the steps before the failed one are saved, so the caller must not assume nothing changed.
+      const message = err instanceof Error ? err.message : String(err);
+      throw new Error(`${message}. Part of the update to schedule ${id} may be saved; check it with get-schedules.`);
+    }
   });
 }
 

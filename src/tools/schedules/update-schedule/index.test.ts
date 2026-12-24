@@ -170,10 +170,13 @@ describe('update-schedule tool', () => {
   it('still reports success when re-reading the saved schedule fails', async () => {
     vi.mocked(getSchedules).mockResolvedValueOnce([current]).mockRejectedValueOnce(new Error('sync hiccup'));
 
-    const result = await handler({ id: 's1', name: 'Fibre' });
+    const result = await handler({ id: 's1', date: '2027-02-01' });
 
     expect(result.isError).toBeFalsy();
-    expect(JSON.parse(text(result)).after).toMatchObject({ id: 's1', name: 'Fibre' });
+    const { after } = JSON.parse(text(result));
+    expect(after).toMatchObject({ id: 's1', date: '2027-02-01' });
+    // The old next date no longer applies and the new one could not be read.
+    expect(after).not.toHaveProperty('nextDate');
   });
 
   it('returns the API error when saving fails', async () => {

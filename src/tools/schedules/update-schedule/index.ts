@@ -159,7 +159,7 @@ export async function handler(args: Record<string, unknown>): Promise<CallToolRe
       message: `Updated schedule "${after.name ?? current.id}"`,
       changes,
       before,
-      after: saved ? toScheduleView(saved, after.category?.id ?? null, refs) : after,
+      after: saved ? toScheduleView(saved, after.category?.id ?? null, refs) : { ...after, nextDate: undefined },
       linkedTransactionIds: linkIds,
     });
   } catch (err) {

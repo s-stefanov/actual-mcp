@@ -18,6 +18,8 @@ const fakeLib = {
 
 /** In-memory transactions: transaction ID -> linked schedule ID. */
 const txnTable = new Map<string, string | null>();
+/** Transfers in txnTable: transaction ID -> ID of the other side. */
+const transfers = new Map<string, string>();
 
 /** Makes the fake query/aqlQuery/send behave like Actual over txnTable. */
 function useFakeTransactions(failSend: (id: string, schedule: string | null) => Error | null = () => null): void {
@@ -32,7 +34,13 @@ function useFakeTransactions(failSend: (id: string, schedule: string | null) => 
     return query;
   });
   vi.mocked(api.aqlQuery).mockImplementation((async (query: { ids: string[] }) => ({
-    data: query.ids.filter((id) => txnTable.has(id)).map((id) => ({ id, schedule: txnTable.get(id) ?? null })),
+    data: query.ids
+      .filter((id) => txnTable.has(id))
+      .map((id) => ({
+        id,
+        schedule: txnTable.get(id) ?? null,
+        ...(transfers.has(id) && { transfer_id: transfers.get(id) }),
+      })),
   })) as never);
   fakeLib.send.mockImplementation(async (name: string, args: { id: string; schedule: string | null }) => {
     if (name !== 'transaction-update') return undefined;
@@ -96,6 +104,7 @@ describe('actual-schedule-api', () => {
       },
     ] as never);
     txnTable.clear();
+    transfers.clear();
     txnTable.set('t1', null);
     txnTable.set('t2', null);
     useFakeTransactions();
@@ -176,6 +185,20 @@ describe('actual-schedule-api', () => {
     expect(api.updateSchedule).toHaveBeenCalledWith('s1', { name: 'X' });
   });
 
+  it('refuses a transfer whose other side is linked to another schedule', async () => {
+    txnTable.set('t2', 'other');
+    transfers.set('t1', 't2');
+
+    await expect(createSchedule(newSchedule, { linkTransactionIds: ['t1'] })).rejects.toThrow(
+      't1 (other side t2, schedule other)'
+    );
+    expect(api.createSchedule).not.toHaveBeenCalled();
+
+    txnTable.set('t2', 's1');
+    await updateSchedule('s1', {}, { linkTransactionIds: ['t1'] });
+    expect(txnTable.get('t1')).toBe('s1');
+  });
+
   it('removes the category action and skips the field update when no fields change', async () => {
     await updateSchedule('s1', {}, { categoryId: null });
 
@@ -183,10 +206,12 @@ describe('actual-schedule-api', () => {
     expect(api.updateRule).toHaveBeenCalledWith({ ...scheduleRule, actions: [{ op: 'link-schedule', value: 's1' }] });
   });
 
-  it('fails clearly when the schedule has no rule', async () => {
+  it('fails clearly when the schedule has no rule, saying part may be saved', async () => {
     vi.mocked(api.getRules).mockResolvedValue([] as never);
 
-    await expect(updateSchedule('s1', { name: 'X' }, { categoryId: 'c1' })).rejects.toThrow('has no rule');
+    const failure = updateSchedule('s1', { name: 'X' }, { categoryId: 'c1' });
+    await expect(failure).rejects.toThrow('has no rule');
+    await expect(failure).rejects.toThrow('Part of the update to schedule s1 may be saved');
     expect(api.updateSchedule).toHaveBeenCalledWith('s1', { name: 'X' });
   });
 

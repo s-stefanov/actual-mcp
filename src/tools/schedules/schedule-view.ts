@@ -31,7 +31,8 @@ export interface ScheduleView {
   amountOp: APIScheduleEntity['amountOp'];
   date?: string;
   recurrence?: RecurrenceView;
-  nextDate: string | null;
+  /** Absent when a schedule was saved but could not be read back. */
+  nextDate?: string | null;
   completed: boolean;
   postsTransaction: boolean;
   upcoming?: string[];
