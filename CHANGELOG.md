@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.16.0](https://github.com/s-stefanov/actual-mcp/compare/v1.15.1...v1.16.0) (2026-12-25)
+
+
+### Features
+
+* add health endpoint ([#279](https://github.com/s-stefanov/actual-mcp/issues/279)) ([c5338b4](https://github.com/s-stefanov/actual-mcp/commit/c5338b4bab08e4892e5940fb567c37f6d6b1e231))
+* add query tool ([#290](https://github.com/s-stefanov/actual-mcp/issues/290)) ([5e02b48](https://github.com/s-stefanov/actual-mcp/commit/5e02b48cd93a107aee84806a310bc4f4e33192d2))
+* filter get-transactions in the database ([#291](https://github.com/s-stefanov/actual-mcp/issues/291)) ([44a8f8c](https://github.com/s-stefanov/actual-mcp/commit/44a8f8c5833075188bbd843dae52a69c7fca7716))
+* **get-transactions:** match categoryName exactly instead of partially ([#291](https://github.com/s-stefanov/actual-mcp/issues/291)) ([44a8f8c](https://github.com/s-stefanov/actual-mcp/commit/44a8f8c5833075188bbd843dae52a69c7fca7716))
+* **get-transactions:** return 100 transactions per page by default, with limit and offset for more ([#291](https://github.com/s-stefanov/actual-mcp/issues/291)) ([44a8f8c](https://github.com/s-stefanov/actual-mcp/commit/44a8f8c5833075188bbd843dae52a69c7fca7716))
+* **get-transactions:** search all history when no dates are given, instead of the last 3 months ([#291](https://github.com/s-stefanov/actual-mcp/issues/291)) ([44a8f8c](https://github.com/s-stefanov/actual-mcp/commit/44a8f8c5833075188bbd843dae52a69c7fca7716))
+
+
+### Bug Fixes
+
+* **cash-flow:** leave out transfers inside split transactions ([cd57b65](https://github.com/s-stefanov/actual-mcp/commit/cd57b65bb195ec152b75ac5fda713f505a8531f8))
+* **category-trends:** count split transactions and net refunds against spending ([cd57b65](https://github.com/s-stefanov/actual-mcp/commit/cd57b65bb195ec152b75ac5fda713f505a8531f8))
+* count uncategorized and split transactions in spending-by-category ([#288](https://github.com/s-stefanov/actual-mcp/issues/288)) ([8f0eb1e](https://github.com/s-stefanov/actual-mcp/commit/8f0eb1ed6d1609cfd1eec1e58be94a61290312d7))
+* **create-category:** inherit is_income from the category group ([#282](https://github.com/s-stefanov/actual-mcp/issues/282)) ([c68495c](https://github.com/s-stefanov/actual-mcp/commit/c68495ca75d8efe1dcf346a7386fb82b0738fb3b))
+* **deps:** update dependency @actual-app/api to v26.12.0 ([#272](https://github.com/s-stefanov/actual-mcp/issues/272)) ([922b3f2](https://github.com/s-stefanov/actual-mcp/commit/922b3f21880fcfb7ec99d66d222b214b0208feb3))
+* format amounts with the budget's currency and number format ([#280](https://github.com/s-stefanov/actual-mcp/issues/280)) ([27f5c7d](https://github.com/s-stefanov/actual-mcp/commit/27f5c7d9af4a658824fb87bb19836368cbf1aeb9))
+* **get-transactions:** show amount filters in the budget's currency ([cd57b65](https://github.com/s-stefanov/actual-mcp/commit/cd57b65bb195ec152b75ac5fda713f505a8531f8))
+* include details when a thrown object has no message ([#289](https://github.com/s-stefanov/actual-mcp/issues/289)) ([2e8536a](https://github.com/s-stefanov/actual-mcp/commit/2e8536a7b550299b8f484c9b662d9a08868039fa))
+* label split parents as (Split) in get-transactions ([#267](https://github.com/s-stefanov/actual-mcp/issues/267)) ([36266e9](https://github.com/s-stefanov/actual-mcp/commit/36266e9daf46e2b273fed157ef8bdb0ab3deff55))
+* load the local budget when no server URL is set ([#285](https://github.com/s-stefanov/actual-mcp/issues/285)) ([ef8de02](https://github.com/s-stefanov/actual-mcp/commit/ef8de0223db4568383e937a904ce0f8b93a2cd9e))
+* redirect stdout-bound console logs to stderr in stdio mode ([#180](https://github.com/s-stefanov/actual-mcp/issues/180)) ([90909f3](https://github.com/s-stefanov/actual-mcp/commit/90909f3d4a99349118c5e0e01e3c38c65a62a817))
+* **resources:** show payee and category names in account transactions ([cd57b65](https://github.com/s-stefanov/actual-mcp/commit/cd57b65bb195ec152b75ac5fda713f505a8531f8))
+* **spending-by-payee:** leave out transfers inside split transactions ([cd57b65](https://github.com/s-stefanov/actual-mcp/commit/cd57b65bb195ec152b75ac5fda713f505a8531f8))
+
 ## [1.15.1](https://github.com/s-stefanov/actual-mcp/compare/v1.15.0...v1.15.1) (2026-10-19)
 
 
