@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.16.1](https://github.com/s-stefanov/actual-mcp/compare/v1.16.0...v1.16.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* download the budget by its sync ID when ACTUAL_BUDGET_SYNC_ID is not set ([#296](https://github.com/s-stefanov/actual-mcp/issues/296)) ([0e39f00](https://github.com/s-stefanov/actual-mcp/commit/0e39f004b04fca3bb1b5f3e489bd650c2af4d427))
+
 ## [1.16.0](https://github.com/s-stefanov/actual-mcp/compare/v1.15.1...v1.16.0) (2026-12-25)
 
 
