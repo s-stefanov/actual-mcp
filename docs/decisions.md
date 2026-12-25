@@ -14,6 +14,13 @@ To add one, put a new entry at the top:
 - **Spec:** link to the design spec, if there is one.
 ```
 
+## 2026-12-25 — One local check command, a 500-line ratchet and a PR template
+
+- **Status:** in place.
+- **Decision:** the repo has one local check command (`npm run check`), a 500-line ratchet (ESLint `max-lines` plus `eslint-suppressions.json` for the existing violation), and a PR template.
+- **Why:** agents and contributors need a local command that matches CI; the 500-line rule was written down but not enforced.
+- **Rejected:** a custom line-count script; ESLint has the rule and the suppression list built in.
+
 ## 2026-09-05 — One ActualConnection owner behind the actual-api.ts facade
 
 - **Status:** in place.

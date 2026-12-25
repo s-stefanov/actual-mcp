@@ -61,6 +61,9 @@ export default tseslint.config(
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/no-inferrable-types': 'error',
 
+      // Existing violations are frozen in eslint-suppressions.json
+      'max-lines': ['error', { max: 500 }],
+
       // Prettier integration
       'prettier/prettier': 'error',
     },
