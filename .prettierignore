@@ -1,3 +1,4 @@
 *.md
 .github/workflows/
 package-lock.json
+eslint-suppressions.json

@@ -1,0 +1,7 @@
+{
+  "src/tools/update-transaction/index.test.ts": {
+    "max-lines": {
+      "count": 1
+    }
+  }
+}
