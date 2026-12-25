@@ -218,7 +218,14 @@ export class ActualConnection {
       }
 
       if (process.env.ACTUAL_SERVER_URL) {
-        const budgetId: string = process.env.ACTUAL_BUDGET_SYNC_ID || budgets[0].cloudFileId || budgets[0].id || '';
+        // Reason: downloadBudget() only matches the sync ID, which getBudgets() returns as groupId.
+        // Local-only entries have no groupId, so the first entry is not always the right one.
+        const budgetId: string =
+          process.env.ACTUAL_BUDGET_SYNC_ID ||
+          budgets.find((b) => b.groupId)?.groupId ||
+          budgets[0].cloudFileId ||
+          budgets[0].id ||
+          '';
         console.error(`Loading budget: ${budgetId}`);
         await api.downloadBudget(
           budgetId,
