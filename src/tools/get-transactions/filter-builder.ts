@@ -42,7 +42,12 @@ export function buildTransactionFilter(
   if (amount.length > 0) filter.amount = amount;
 
   if (categoryId !== undefined) filter.category = categoryId;
-  if (input.payeeName !== undefined) filter['payee.name'] = { $like: `%${input.payeeName}%` };
+  if (input.payeeName !== undefined) {
+    // Reason: Actual's $like turns % and ? into regex wildcards run on every row, so a
+    // payee name full of % can hang the server; escaping matches the text literally.
+    const escaped = input.payeeName.replace(/[\\%?]/g, '\\$&');
+    filter['payee.name'] = { $like: `%${escaped}%` };
+  }
   // Reason: keys can't collide with `category`; the parser rejects uncategorized + a category.
   if (input.uncategorized) Object.assign(filter, UNCATEGORIZED_FILTER);
 

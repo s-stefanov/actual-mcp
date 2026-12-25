@@ -36,7 +36,8 @@ export class GetTransactionsInputParser {
     const { accountId, startDate, endDate, minAmount, maxAmount, categoryId, categoryName, payeeName } = argsObj;
     const { uncategorized, limit, offset } = argsObj;
 
-    const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+    // Reason: an empty string means "no filter", as it did before the move to ActualQL.
+    const str = (v: unknown): string | undefined => (typeof v === 'string' && v !== '' ? v : undefined);
     const num = (v: unknown): number | undefined => (typeof v === 'number' ? v : undefined);
     const parsed: ParsedGetTransactionsInput = {
       accountId: str(accountId),
@@ -56,6 +57,13 @@ export class GetTransactionsInputParser {
     // (@actual-app/core 26.x compiler.ts), and no Actual ID contains a quote.
     for (const key of ['accountId', 'categoryId'] as const) {
       if (parsed[key]?.includes("'")) throw new Error(`${key} must not contain single quotes`);
+      // Reason: ActualQL reads a leading $ as a field reference and a leading : as a named parameter.
+      if (/^[$:]/.test(parsed[key] ?? '')) throw new Error(`${key} must not start with $ or :`);
+    }
+    for (const key of ['startDate', 'endDate'] as const) {
+      if (parsed[key] !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(parsed[key])) {
+        throw new Error(`${key} must be a date in YYYY-MM-DD format`);
+      }
     }
     if (parsed.categoryId !== undefined && parsed.categoryName !== undefined) {
       throw new Error('Use either categoryId or categoryName, not both');

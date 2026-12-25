@@ -45,6 +45,27 @@ describe('GetTransactionsInputParser', () => {
     );
   });
 
+  it.each(['accountId', 'categoryId'])('rejects a leading $ or : in %s', (key) => {
+    for (const value of ['$amount', ':param']) {
+      expect(() => new GetTransactionsInputParser().parse({ [key]: value })).toThrow(
+        `${key} must not start with $ or :`
+      );
+    }
+  });
+
+  it.each(['startDate', 'endDate'] as const)('rejects a %s not in YYYY-MM-DD format', (key) => {
+    expect(() => new GetTransactionsInputParser().parse({ [key]: '2025-1-5' })).toThrow(
+      `${key} must be a date in YYYY-MM-DD format`
+    );
+    expect(new GetTransactionsInputParser().parse({ [key]: '2025-01-05' })[key]).toBe('2025-01-05');
+  });
+
+  it('treats empty strings as no filter', () => {
+    const result = new GetTransactionsInputParser().parse({ accountId: '', payeeName: '', startDate: '' });
+
+    expect(result).toMatchObject({ accountId: undefined, payeeName: undefined, startDate: undefined });
+  });
+
   it('rejects categoryId together with categoryName', () => {
     expect(() => new GetTransactionsInputParser().parse({ categoryId: 'a', categoryName: 'b' })).toThrow(
       'Use either categoryId or categoryName, not both'

@@ -39,6 +39,10 @@ describe('buildTransactionFilter', () => {
     expect(build({ categoryName: 'Groceries' }, 'cat-1')).toEqual({ category: 'cat-1' });
   });
 
+  it('escapes like wildcards and backslashes in the payee name', () => {
+    expect(build({ payeeName: '50% Off? \\' })).toEqual({ 'payee.name': { $like: '%50\\% Off\\? \\\\%' } });
+  });
+
   it('filters by partial payee name with $like', () => {
     expect(build({ payeeName: 'Whole' })).toEqual({ 'payee.name': { $like: '%Whole%' } });
   });
