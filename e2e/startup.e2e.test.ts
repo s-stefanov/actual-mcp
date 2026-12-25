@@ -149,6 +149,17 @@ describe.skipIf(!ctx.syncId)('local budget without a server URL (e2e)', () => {
   });
 });
 
+describe.skipIf(!ctx.syncId)('server URL without a sync ID (e2e)', () => {
+  it('downloads a budget from the server', async () => {
+    const mcp = await createMcpClient(ctx, {
+      env: { ACTUAL_SERVER_URL: ctx.url, ACTUAL_PASSWORD: ctx.password },
+    });
+    const res = await mcp.callTool('get-accounts');
+    await mcp.close();
+    expect(res.isError, res.text).toBe(false);
+  });
+});
+
 describe.skipIf(!ctx.syncId)('connection problems (e2e)', () => {
   it('a wrong password gives a readable error and the server keeps running', async () => {
     const mcp = await createMcpClient({ ...ctx, password: 'wrong' });
