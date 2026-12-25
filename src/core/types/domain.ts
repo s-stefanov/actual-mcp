@@ -29,6 +29,8 @@ export interface Transaction {
   is_child?: boolean;
   parent_id?: string;
   subtransactions?: Transaction[];
+  // Set by Actual on a split line that did not match the filter but comes back with its split.
+  _unmatched?: boolean;
 }
 
 export interface Category {

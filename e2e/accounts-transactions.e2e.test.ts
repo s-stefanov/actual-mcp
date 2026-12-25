@@ -82,4 +82,72 @@ describe.skipIf(!ctx.syncId)('accounts + transactions (e2e)', () => {
     expect(res.isError).toBe(true);
     expect(res.text).toContain('Unknown table "preferences"');
   });
+
+  it('get-transactions pages with limit and offset', async () => {
+    // Reason: Checking holds exactly the two seeded rows in Jan 2025; the create test
+    // writes to February and the import test to Savings in March.
+    const range = { accountId: ctx.ids.accounts['Checking'], startDate: '2025-01-01', endDate: '2025-01-31' };
+
+    const first = await mcp.callTool('get-transactions', { ...range, limit: 1 });
+    expect(first.isError).toBe(false);
+    expect(first.text).toContain('Showing 1–1 of 2 matching transactions. Next page: offset 1.');
+
+    const second = await mcp.callTool('get-transactions', { ...range, limit: 1, offset: 1 });
+    expect(second.text).toContain('Showing 2–2 of 2 matching transactions.');
+  });
+
+  it('get-transactions matches categoryName exactly', async () => {
+    const partial = await mcp.callTool('get-transactions', { categoryName: 'Grocer' });
+    expect(partial.isError).toBe(true);
+
+    const exact = await mcp.callTool('get-transactions', { categoryName: 'groceries' });
+    expect(exact.isError).toBe(false);
+    expect(exact.text).toContain('Whole Foods');
+  });
+
+  it('get-transactions uncategorized finds an uncategorized transaction', async () => {
+    const token = `E2E ${randomUUID()}`;
+    const create = await mcp.callTool('create-transaction', {
+      account: ctx.ids.accounts['Checking'],
+      amount: -999,
+      date: '2025-02-11',
+      payee_name: token,
+      notes: token,
+    });
+    expect(create.isError).toBe(false);
+
+    const mine = await mcp.callTool('get-transactions', { uncategorized: true, payeeName: token });
+    expect(mine.isError).toBe(false);
+    expect(mine.text.toLowerCase()).toContain(token.toLowerCase());
+
+    // Reason: other tests add uncategorized rows to the shared budget, so only assert that
+    // categorized seeds stay out rather than expecting an exact result.
+    const all = await mcp.callTool('get-transactions', { uncategorized: true });
+    expect(all.text).not.toContain('Whole Foods');
+  });
+
+  it('get-transactions returns a split whole when only a line matches, counted once', async () => {
+    // Reason: June 2024 holds no other Checking transactions, so this split is the only match.
+    const create = await mcp.callTool('create-transaction', {
+      account: ctx.ids.accounts['Checking'],
+      date: '2024-06-10',
+      amount: -5000,
+      subtransactions: [
+        { amount: -3000, category: ctx.ids.categories['Groceries'] },
+        { amount: -2000, category: ctx.ids.categories['Dining'] },
+      ],
+    });
+    expect(create.isError).toBe(false);
+
+    const res = await mcp.callTool('get-transactions', {
+      accountId: ctx.ids.accounts['Checking'],
+      startDate: '2024-06-01',
+      endDate: '2024-06-30',
+      categoryName: 'Groceries',
+    });
+    expect(res.isError).toBe(false);
+    expect(res.text).toContain('Showing 1–1 of 1 matching transactions.');
+    expect(res.text).toContain('(Split)');
+    expect(res.text.match(/\| ↳ /g)).toHaveLength(2);
+  });
 });

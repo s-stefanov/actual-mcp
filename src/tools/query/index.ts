@@ -13,7 +13,7 @@ export const UNCATEGORIZED_HINT =
 // src/server/aql/schema/index.ts) so the agent needs no extra round trip to discover them.
 const DESCRIPTION = [
   'Run a read-only ActualQL query. Returns JSON: {rows, rowCount, limit, offset}, or {count} with count: true.',
-  'To list transactions, prefer get-transactions.',
+  "To list transactions or find uncategorized ones, prefer get-transactions: it applies Actual's Uncategorized rules and keeps splits whole.",
   'Tables and fields:',
   'transactions: id, date, amount, payee, category, account, notes, cleared, reconciled, is_parent, is_child, parent_id, transfer_id, imported_id, imported_payee, schedule, starting_balance_flag, sort_order.',
   'accounts: id, name, offbudget, closed, sort_order.',

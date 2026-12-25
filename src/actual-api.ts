@@ -261,6 +261,22 @@ export function runAqlQuery<T = unknown>(build: (q: AqlQueryFactory) => AqlQuery
 }
 
 /**
+ * Runs several raw ActualQL queries in one connection operation, so no sync can land between them.
+ *
+ * @param builds - One query builder per query, run in order
+ * @returns Each query's data field, in the same order
+ */
+export function runAqlQueries(builds: Array<(q: AqlQueryFactory) => AqlQuery>): Promise<unknown[]> {
+  return getActualConnection().run(async (actualLib) => {
+    const results: unknown[] = [];
+    for (const build of builds) {
+      results.push(((await api.aqlQuery(build(actualLib.q))) as { data: unknown }).data);
+    }
+    return results;
+  });
+}
+
+/**
  * Returns every custom report in the loaded budget.
  */
 export async function getReports(): Promise<CustomReportEntity[]> {

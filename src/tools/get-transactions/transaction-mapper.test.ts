@@ -67,6 +67,26 @@ describe('GetTransactionsMapper', () => {
     expect(mapped.subtransactions).toBeUndefined();
   });
 
+  it('marks a split line that did not match the filter', () => {
+    const tx: Transaction = {
+      id: 'p',
+      account: 'a',
+      date: '2024-05-05',
+      amount: -100,
+      subtransactions: [
+        { id: 'c1', account: 'a', date: '2024-05-05', amount: -60 },
+        { id: 'c2', account: 'a', date: '2024-05-05', amount: -40, _unmatched: true },
+      ],
+    };
+
+    const [mapped] = mapper.map([tx]);
+
+    expect(mapped.subtransactions?.map((s) => s.category)).toEqual([
+      '(Uncategorized)',
+      '(Uncategorized) (outside filter)',
+    ]);
+  });
+
   it('maps each subtransaction of a split, exposing its own id, payee, and transfer', () => {
     const tx: Transaction = {
       id: 'tx-parent',
