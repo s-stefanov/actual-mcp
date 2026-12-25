@@ -2,12 +2,9 @@ import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainer
 
 /**
  * Pinned to match the installed @actual-app/api (see Global Constraints).
- * This tag's version equals the installed @actual-app/api@26.10.0 / @actual-app/core@26.10.0,
- * per the Global Constraint fallback rule ("pin to the published tag whose
- * version equals the installed api version"). Confirmed present on Docker Hub
- * (amd64 + arm64 manifests) as of 2026-10-15.
+ * Bump this together with @actual-app/api and @actual-app/core in package.json.
  */
-export const E2E_SERVER_IMAGE = 'actualbudget/actual-server:26.10.0';
+export const E2E_SERVER_IMAGE = 'actualbudget/actual-server:26.12.0';
 
 /** Fixed password used for the disposable test server + budget sync. */
 export const E2E_TEST_PASSWORD = 'e2e-test-password';
@@ -46,8 +43,8 @@ export interface ActualServerHandle {
  * Boots ONE actual-server container, waits for HTTP health, and bootstraps the
  * server password so api.init can authenticate.
  */
-export async function startActualServer(): Promise<ActualServerHandle> {
-  const container: StartedTestContainer = await new GenericContainer(E2E_SERVER_IMAGE)
+export async function startActualServer(image = E2E_SERVER_IMAGE): Promise<ActualServerHandle> {
+  const container: StartedTestContainer = await new GenericContainer(image)
     .withExposedPorts(ACTUAL_INTERNAL_PORT)
     .withWaitStrategy(Wait.forHttp('/account/needs-bootstrap', ACTUAL_INTERNAL_PORT).forStatusCode(200))
     .withStartupTimeout(120_000)
