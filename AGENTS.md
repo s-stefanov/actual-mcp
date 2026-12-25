@@ -41,7 +41,7 @@
 ### ✅ Checks
 
 - Run `npm run check` once, right before pushing. Never use `--no-verify`.
-- While iterating, run only the tests for the files you touched. CI runs everything.
+- While iterating, run only the tests for the files you touched. CI runs the rest, but e2e only with the `run-e2e` label or on release PRs (see `README.md`).
 - If a check fails, fix the cause before re-running. If it fails twice, stop and report.
 - Never edit, weaken or delete an existing test, or add a lint suppression, to get green.
 
