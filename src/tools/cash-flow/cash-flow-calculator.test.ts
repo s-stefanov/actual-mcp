@@ -72,4 +72,18 @@ describe('CashFlowCalculator', () => {
   it('returns no periods when there are no transactions', () => {
     expect(new CashFlowCalculator().calculate([], 'monthly')).toEqual([]);
   });
+
+  it('leaves out a transfer line inside a split', () => {
+    const split = transaction('2026-06-01', -6000, {
+      subtransactions: [
+        transaction('2026-06-01', -700),
+        transaction('2026-06-01', -300),
+        transaction('2026-06-01', -5000, { transfer_id: 't1' }),
+      ],
+    });
+
+    const [period] = new CashFlowCalculator().calculate([split], 'monthly');
+
+    expect(period).toMatchObject({ expenses: 1000, net: -1000, transactions: 1 });
+  });
 });

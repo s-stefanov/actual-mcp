@@ -115,4 +115,40 @@ describe('CategoryTrendsAggregator', () => {
       })
     ).toEqual([]);
   });
+
+  it('counts split lines and nets refunds', () => {
+    const split: Transaction = {
+      id: 's1',
+      account: 'a1',
+      date: '2026-05-04',
+      amount: -5000,
+      subtransactions: [transaction('c1', '2026-05-04', -3000), transaction('c2', '2026-05-04', -2000)],
+    };
+
+    const rows = new CategoryTrendsAggregator().aggregate(
+      [split, transaction('c1', '2026-05-05', 500), transaction('c3', '2026-05-01', 9000)],
+      categories,
+      groups,
+      { months: ['2026-05'], includeIncome: true }
+    );
+
+    expect(Object.fromEntries(rows.map((row) => [row.name, row.total]))).toEqual({
+      Salary: 9000,
+      Groceries: 2500,
+      'Eating Out': 2000,
+    });
+  });
+
+  it('reads the direction correctly when refunds make a month negative', () => {
+    const trendOf = (first: number, second: number): string | undefined =>
+      new CategoryTrendsAggregator().aggregate(
+        [transaction('c1', '2026-05-04', first), transaction('c1', '2026-06-04', second)],
+        categories,
+        groups,
+        { months: ['2026-05', '2026-06'], includeIncome: false }
+      )[0]?.trend;
+
+    expect(trendOf(1000, -3000)).toBe('rising');
+    expect(trendOf(0, 3000)).toBe('falling');
+  });
 });
