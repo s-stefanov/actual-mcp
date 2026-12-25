@@ -8,9 +8,10 @@ import { ListResourcesRequestSchema, ReadResourceRequestSchema } from '@modelcon
 // Import types from types.ts
 import { Account, Transaction } from './types.js';
 import { formatAmount, formatDate, getDateRange } from './utils.js';
-import { getAccounts, getTransactions } from './actual-api.js';
+import { getAccounts } from './actual-api.js';
 import { fetchAccountBalanceAsOf } from './core/data/fetch-account-balance.js';
 import { fetchAllAccounts } from './core/data/fetch-accounts.js';
+import { fetchTransactionsForAccount } from './core/data/fetch-transactions.js';
 
 export const setupResources = (server: Server): void => {
   /**
@@ -117,7 +118,7 @@ To view transactions for this account, use the get-transactions tool.`;
       if (pathParts.length === 2 && pathParts[1] === 'transactions' && url.hostname === 'accounts') {
         const accountId: string = pathParts[0];
         const { startDate, endDate } = getDateRange();
-        const transactions: Transaction[] = await getTransactions(accountId, startDate, endDate);
+        const transactions: Transaction[] = await fetchTransactionsForAccount(accountId, startDate, endDate);
 
         if (!transactions || transactions.length === 0) {
           return {
@@ -138,7 +139,7 @@ To view transactions for this account, use the get-transactions tool.`;
             const amount: string = formatAmount(t.amount);
             const date: string = formatDate(t.date);
             const payee: string = t.payee_name || '(No payee)';
-            const category: string = t.category_name || '(Uncategorized)';
+            const category: string = t.category_name || (t.subtransactions?.length ? '(Split)' : '(Uncategorized)');
             const notes: string = t.notes || '';
 
             return `| ${date} | ${payee} | ${category} | ${amount} | ${notes} |`;

@@ -57,4 +57,21 @@ describe('PayeeAggregator', () => {
 
     expect(result).toEqual([]);
   });
+
+  it('totals split lines without their transfer, as one purchase', () => {
+    const line = { payee: 'p1', payee_name: 'Costco' };
+    const split = transaction({
+      ...line,
+      amount: -6000,
+      subtransactions: [
+        transaction({ ...line, amount: -700 }),
+        transaction({ ...line, amount: -300 }),
+        transaction({ payee: 'p2', payee_name: 'Savings', amount: -5000, transfer_id: 't1' }),
+      ],
+    });
+
+    const result = new PayeeAggregator().aggregate([split], false);
+
+    expect(result).toEqual([expect.objectContaining({ name: 'Costco', total: 1000, transactions: 1, average: 1000 })]);
+  });
 });

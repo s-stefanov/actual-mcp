@@ -1,4 +1,5 @@
 // Generates the response/report for get-transactions tool
+import { formatAmount } from '../../utils.js';
 import type { ParsedGetTransactionsInput } from './input-parser.js';
 import type { MappedTransaction } from './transaction-mapper.js';
 
@@ -24,8 +25,8 @@ export function describeFilters(input: ParsedGetTransactionsInput): string {
   return [
     input.accountId !== undefined ? `Account: ${input.accountId}` : null,
     dates,
-    input.minAmount !== undefined ? `Min amount: $${input.minAmount.toFixed(2)}` : null,
-    input.maxAmount !== undefined ? `Max amount: $${input.maxAmount.toFixed(2)}` : null,
+    input.minAmount !== undefined ? `Min amount: ${formatAmount(input.minAmount * 100)}` : null,
+    input.maxAmount !== undefined ? `Max amount: ${formatAmount(input.maxAmount * 100)}` : null,
     input.categoryName !== undefined ? `Category: ${input.categoryName}` : null,
     input.categoryId !== undefined ? `Category ID: ${input.categoryId}` : null,
     input.payeeName !== undefined ? `Payee contains: ${input.payeeName}` : null,

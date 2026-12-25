@@ -169,7 +169,7 @@ describe('describeFilters', () => {
         payeeName: 'Whole',
       })
     ).toBe(
-      'Account: acc-1, Date range: 2025-01-01 to 2025-01-31, Min amount: $-100.00, Max amount: $-5.50, Category: Groceries, Payee contains: Whole'
+      'Account: acc-1, Date range: 2025-01-01 to 2025-01-31, Min amount: -$100.00, Max amount: -$5.50, Category: Groceries, Payee contains: Whole'
     );
   });
 

@@ -1,4 +1,5 @@
 // Buckets transactions into periods and totals inflow/outflow for cash-flow tool
+import { splitLegs } from '../../core/aggregation/split-legs.js';
 import { formatDate, formatMonthLabel } from '../../utils.js';
 import type { Transaction } from '../../core/types/domain.js';
 import type { CashFlowPeriod } from './types.js';
@@ -9,29 +10,33 @@ export class CashFlowCalculator {
 
     // Reason: transfers move money between the user's own accounts, so counting
     // them would inflate both income and expenses without changing net position.
-    transactions
-      .filter((transaction) => !transaction.transfer_id)
-      .forEach((transaction) => {
-        const key = interval === 'monthly' ? transaction.date.slice(0, 7) : this.weekKey(transaction.date);
+    // A transfer can also be one line of a split, so check the lines, not the parent.
+    transactions.forEach((transaction) => {
+      const legs = splitLegs(transaction).filter((leg) => !leg.transfer_id);
+      if (legs.length === 0) return;
 
-        const bucket = buckets.get(key) ?? {
-          key,
-          label: interval === 'monthly' ? formatMonthLabel(key) : `Week of ${key}`,
-          income: 0,
-          expenses: 0,
-          net: 0,
-          runningNet: 0,
-          transactions: 0,
-        };
+      const key = interval === 'monthly' ? transaction.date.slice(0, 7) : this.weekKey(transaction.date);
 
-        if (transaction.amount > 0) {
-          bucket.income += transaction.amount;
+      const bucket = buckets.get(key) ?? {
+        key,
+        label: interval === 'monthly' ? formatMonthLabel(key) : `Week of ${key}`,
+        income: 0,
+        expenses: 0,
+        net: 0,
+        runningNet: 0,
+        transactions: 0,
+      };
+
+      legs.forEach((leg) => {
+        if (leg.amount > 0) {
+          bucket.income += leg.amount;
         } else {
-          bucket.expenses += Math.abs(transaction.amount);
+          bucket.expenses += Math.abs(leg.amount);
         }
-        bucket.transactions += 1;
-        buckets.set(key, bucket);
       });
+      bucket.transactions += 1;
+      buckets.set(key, bucket);
+    });
 
     const periods = [...buckets.values()].sort((a, b) => a.key.localeCompare(b.key));
 

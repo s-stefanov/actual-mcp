@@ -1,3 +1,4 @@
+import { splitLegs } from '../../core/aggregation/split-legs.js';
 import type { Transaction, MonthData } from '../../types.js';
 
 export class MonthlySummaryTransactionAggregator {
@@ -19,11 +20,7 @@ export class MonthlySummaryTransactionAggregator {
     }
 
     // # Reason: Grouped split parents duplicate their children, which contain the real categories.
-    // Ordinary transactions arrive with an empty `subtransactions` array, which is not nullish, so test its length.
-    const transactionsToAggregate = transactions.flatMap((transaction) =>
-      transaction.subtransactions?.length ? transaction.subtransactions : [transaction]
-    );
-    transactionsToAggregate.forEach((transaction) => {
+    transactions.flatMap(splitLegs).forEach((transaction) => {
       // # Reason: Uncategorized transfer legs move existing funds without changing income or expenses.
       if (transaction.transfer_id && !transaction.category) return;
 

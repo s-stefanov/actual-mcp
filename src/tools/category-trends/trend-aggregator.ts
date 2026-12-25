@@ -1,4 +1,5 @@
 // Builds the category-by-month matrix and trend direction for category-trends tool
+import { splitLegs } from '../../core/aggregation/split-legs.js';
 import type { Category, CategoryGroup, Transaction } from '../../core/types/domain.js';
 import type { CategoryTrendRow, TrendDirection } from './types.js';
 
@@ -24,6 +25,7 @@ export class CategoryTrendsAggregator {
     const selected = this.selectCategories(categories, groupsById, options);
     if (selected.length === 0) return [];
 
+    const incomeIds = new Set(selected.filter((category) => category.is_income).map((category) => category.id));
     const rows = new Map<string, CategoryTrendRow>();
     selected.forEach((category) => {
       rows.set(category.id, {
@@ -39,7 +41,7 @@ export class CategoryTrendsAggregator {
       });
     });
 
-    transactions.forEach((transaction) => {
+    transactions.flatMap(splitLegs).forEach((transaction) => {
       if (!transaction.category) return;
       const row = rows.get(transaction.category);
       if (!row) return;
@@ -47,13 +49,14 @@ export class CategoryTrendsAggregator {
       const month = transaction.date.slice(0, 7);
       if (!(month in row.amountsByMonth)) return;
 
-      // Reason: expenses arrive as negative amounts; the matrix reports magnitudes.
-      row.amountsByMonth[month] += Math.abs(transaction.amount);
+      // Reason: expenses arrive as negative amounts; flip the sign rather than drop it, so refunds
+      // reduce spending as they do in the other reports.
+      row.amountsByMonth[month] += incomeIds.has(row.id) ? transaction.amount : -transaction.amount;
     });
 
     return [...rows.values()]
       .map((row) => this.summarize(row, options.months))
-      .filter((row) => row.total > 0)
+      .filter((row) => row.total !== 0)
       .sort((a, b) => b.total - a.total);
   }
 
@@ -109,10 +112,12 @@ export class CategoryTrendsAggregator {
     const after = average(secondHalf);
 
     if (before === 0) {
-      return after === 0 ? { trend: 'flat' } : { trend: 'rising' };
+      if (after === 0) return { trend: 'flat' };
+      return { trend: after > 0 ? 'rising' : 'falling' };
     }
 
-    const changePercent = ((after - before) / before) * 100;
+    // Reason: refunds can make `before` negative, which would flip the direction.
+    const changePercent = ((after - before) / Math.abs(before)) * 100;
     if (Math.abs(changePercent) < FLAT_THRESHOLD_PERCENT) return { trend: 'flat', changePercent };
 
     return { trend: changePercent > 0 ? 'rising' : 'falling', changePercent };

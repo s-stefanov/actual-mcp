@@ -10,7 +10,7 @@ export interface CategoryTrendsReport {
 }
 
 const AMOUNTS_IN =
-  'Integer cents, as positive magnitudes. `trend` compares the average of the second half of the period against the first half; `changePercent` is that change.';
+  'Integer cents, as positive magnitudes net of refunds; a month with more refunds than spending is negative. `trend` compares the average of the second half of the period against the first half; `changePercent` is that change.';
 
 const MOVER_LIMIT = 10;
 

@@ -1,5 +1,6 @@
 // Groups transactions by category and aggregates spending
 import type { Transaction, CategorySpending, CategoryGroupInfo } from '../types/domain.js';
+import { splitLegs } from './split-legs.js';
 
 export class TransactionGrouper {
   groupByCategory(
@@ -11,10 +12,7 @@ export class TransactionGrouper {
   ): Record<string, CategorySpending> {
     const spendingByCategory: Record<string, CategorySpending> = {};
     // # Reason: A split parent has no category; its legs carry the real categories and amounts.
-    const legs = transactions.flatMap((transaction) =>
-      transaction.subtransactions?.length ? transaction.subtransactions : [transaction]
-    );
-    legs.forEach((transaction) => {
+    transactions.flatMap(splitLegs).forEach((transaction) => {
       if (!transaction.category) {
         // Uncategorized transfer legs move money between accounts, so they are never counted.
         if (!includeUncategorized || transaction.transfer_id) return;
