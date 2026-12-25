@@ -11,6 +11,13 @@ export const UNCATEGORIZED_FILTER: Readonly<Record<string, unknown>> = Object.fr
   $or: [{ 'payee.transfer_acct.offbudget': true, 'payee.transfer_acct': null }],
 });
 
+// Reason: rounding a minimum up and a maximum down keeps fractional-cent bounds from admitting
+// amounts outside them; the 1e-6 slack absorbs float error so 0.07 stays 7 cents, not 8.
+function toCents(amount: number, direction: 'up' | 'down'): number {
+  const cents = amount * 100;
+  return direction === 'up' ? Math.ceil(cents - 1e-6) : Math.floor(cents + 1e-6);
+}
+
 /**
  * Builds a flat ActualQL filter object; every key is ANDed by the compiler.
  *
@@ -36,8 +43,8 @@ export function buildTransactionFilter(
   if (date.length > 0) filter.date = date;
 
   const amount = [
-    ...(input.minAmount !== undefined ? [{ $gte: Math.round(input.minAmount * 100) }] : []),
-    ...(input.maxAmount !== undefined ? [{ $lte: Math.round(input.maxAmount * 100) }] : []),
+    ...(input.minAmount !== undefined ? [{ $gte: toCents(input.minAmount, 'up') }] : []),
+    ...(input.maxAmount !== undefined ? [{ $lte: toCents(input.maxAmount, 'down') }] : []),
   ];
   if (amount.length > 0) filter.amount = amount;
 

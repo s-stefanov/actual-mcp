@@ -1,5 +1,5 @@
 // Fetches transactions and related data for get-transactions tool
-import { runAqlQuery } from '../../actual-api.js';
+import { runAqlQueries } from '../../actual-api.js';
 import { fetchAllCategories, fetchAllCategoryGroups } from '../../core/data/fetch-categories.js';
 import type { Transaction } from '../../core/types/domain.js';
 import type { ParsedGetTransactionsInput } from './input-parser.js';
@@ -43,20 +43,22 @@ export class GetTransactionsDataFetcher {
    */
   async fetchPage(filter: Record<string, unknown>, limit: number, offset: number): Promise<TransactionPage> {
     // Reason: Actual's account-view order; AQL appends `id` to an explicit orderBy, so pages are stable.
-    const transactions = await runAqlQuery<Transaction[]>((q) =>
-      q('transactions')
-        .filter(filter)
-        .options({ splits: 'grouped' })
-        .select(['*', { payee_name: 'payee.name' }, { category_name: 'category.name' }])
-        .orderBy([{ date: 'desc' }, 'starting_balance_flag', { sort_order: 'desc' }])
-        .limit(limit)
-        .offset(offset)
-    );
-    // Reason: a $count aggregate in grouped mode falls back to inline mode and counts split
-    // lines (execTransactionsGrouped, isAggregateQuery branch); the page counts top-level rows.
-    const ids = await runAqlQuery<Array<{ id: string }>>((q) =>
-      q('transactions').filter(filter).options({ splits: 'grouped' }).select(['id'])
-    );
+    // Reason: one connection operation, so a sync can't change the data between page and total.
+    const [transactions, ids] = (await runAqlQueries([
+      (q) =>
+        q('transactions')
+          .filter(filter)
+          .options({ splits: 'grouped' })
+          .select(['*', { payee_name: 'payee.name' }, { category_name: 'category.name' }])
+          .orderBy([{ date: 'desc' }, 'starting_balance_flag', { sort_order: 'desc' }])
+          .limit(limit)
+          .offset(offset),
+      // Reason: a $count aggregate in grouped mode falls back to inline mode and counts split
+      // lines (execTransactionsGrouped, isAggregateQuery branch); the page counts top-level rows.
+      // ponytail: loads every matching id to count them, so each page costs as much as all matches;
+      // a raw COUNT(DISTINCT IFNULL(parent_id, id)) would be cheaper if large budgets get slow.
+      (q) => q('transactions').filter(filter).options({ splits: 'grouped' }).select(['id']),
+    ])) as [Transaction[] | null, Array<{ id: string }> | null];
     return { transactions: transactions ?? [], total: (ids ?? []).length };
   }
 }

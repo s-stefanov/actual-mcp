@@ -17,6 +17,7 @@ import {
   getAccountBalance,
   getReports,
   initActualApi,
+  runAqlQueries,
   runAqlQuery,
   shutdownActualApi,
 } from './actual-api.js';
@@ -156,5 +157,17 @@ describe('actual-api wrappers delegate through the connection', () => {
     vi.mocked(api.aqlQuery).mockRejectedValue(new Error('Field "nope" does not exist'));
 
     await expect(runAqlQuery(() => undefined as never)).rejects.toThrow('Field "nope" does not exist');
+  });
+
+  it('runAqlQueries runs every query inside one connection operation, in order', async () => {
+    const q = vi.fn((table: string) => table);
+    vi.mocked(api.init).mockResolvedValue({ q } as never);
+    vi.mocked(api.aqlQuery).mockImplementation(async (query) => ({ data: `${String(query)}-data` }) as never);
+    const run = vi.spyOn(getActualConnection(), 'run');
+
+    const result = await runAqlQueries([(f) => f('first') as never, (f) => f('second') as never]);
+
+    expect(result).toEqual(['first-data', 'second-data']);
+    expect(run).toHaveBeenCalledTimes(1);
   });
 });

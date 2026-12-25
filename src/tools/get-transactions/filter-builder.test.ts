@@ -31,6 +31,11 @@ describe('buildTransactionFilter', () => {
     expect(build({ endDate: '2025-01-31' })).toEqual({ date: [{ $lte: '2025-01-31' }] });
   });
 
+  it('rounds fractional-cent bounds inward and keeps exact cents exact', () => {
+    expect(build({ minAmount: 1.234, maxAmount: -1.234 })).toEqual({ amount: [{ $gte: 124 }, { $lte: -124 }] });
+    expect(build({ minAmount: 0.07, maxAmount: 0.07 })).toEqual({ amount: [{ $gte: 7 }, { $lte: 7 }] });
+  });
+
   it('rounds amounts to integer cents', () => {
     expect(build({ minAmount: 12.34, maxAmount: -0.1 })).toEqual({ amount: [{ $gte: 1234 }, { $lte: -10 }] });
   });

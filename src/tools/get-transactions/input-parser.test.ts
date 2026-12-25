@@ -60,6 +60,13 @@ describe('GetTransactionsInputParser', () => {
     expect(new GetTransactionsInputParser().parse({ [key]: '2025-01-05' })[key]).toBe('2025-01-05');
   });
 
+  it.each(['2025-02-30', '2025-13-01', '2024-02-30'])('rejects the impossible date %s', (date) => {
+    expect(() => new GetTransactionsInputParser().parse({ startDate: date })).toThrow(
+      `startDate is not a real calendar date: ${date}`
+    );
+    expect(new GetTransactionsInputParser().parse({ endDate: '2024-02-29' }).endDate).toBe('2024-02-29');
+  });
+
   it('treats empty strings as no filter', () => {
     const result = new GetTransactionsInputParser().parse({ accountId: '', payeeName: '', startDate: '' });
 

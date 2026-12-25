@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../actual-api.js', () => ({ runAqlQuery: vi.fn() }));
+vi.mock('../../actual-api.js', () => ({ runAqlQueries: vi.fn() }));
 vi.mock('../../core/data/fetch-categories.js', () => ({
   fetchAllCategories: vi.fn(),
   fetchAllCategoryGroups: vi.fn(),
 }));
 
-import { runAqlQuery } from '../../actual-api.js';
+import { runAqlQueries } from '../../actual-api.js';
 import { fetchAllCategories } from '../../core/data/fetch-categories.js';
 import { handler, schema } from './index.js';
 
@@ -16,22 +16,24 @@ type Call = [string, ...unknown[]];
 function recordQueries(page: unknown[], idRows: unknown[]): Call[][] {
   const queries: Call[][] = [];
   const results = [page, idRows];
-  vi.mocked(runAqlQuery).mockImplementation(async (build) => {
-    const calls: Call[] = [];
-    const chain: Record<string, (...args: unknown[]) => unknown> = {};
-    for (const method of ['filter', 'options', 'select', 'orderBy', 'limit', 'offset']) {
-      chain[method] = (...args: unknown[]) => {
-        calls.push([method, ...args]);
+  vi.mocked(runAqlQueries).mockImplementation(async (builds) =>
+    builds.map((build) => {
+      const calls: Call[] = [];
+      const chain: Record<string, (...args: unknown[]) => unknown> = {};
+      for (const method of ['filter', 'options', 'select', 'orderBy', 'limit', 'offset']) {
+        chain[method] = (...args: unknown[]) => {
+          calls.push([method, ...args]);
+          return chain;
+        };
+      }
+      build(((...args: unknown[]) => {
+        calls.push(['q', ...args]);
         return chain;
-      };
-    }
-    build(((...args: unknown[]) => {
-      calls.push(['q', ...args]);
-      return chain;
-    }) as never);
-    queries.push(calls);
-    return results[queries.length - 1] as never;
-  });
+      }) as never);
+      queries.push(calls);
+      return results[queries.length - 1];
+    })
+  );
   return queries;
 }
 
@@ -78,7 +80,7 @@ describe('get-transactions handler', () => {
 
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain('Use either categoryId or categoryName, not both');
-    expect(runAqlQuery).not.toHaveBeenCalled();
+    expect(runAqlQueries).not.toHaveBeenCalled();
   });
 
   it('keeps the steering in its description', () => {

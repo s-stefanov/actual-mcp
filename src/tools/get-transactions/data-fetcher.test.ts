@@ -4,34 +4,36 @@ vi.mock('../../core/data/fetch-categories.js', () => ({
   fetchAllCategories: vi.fn(),
   fetchAllCategoryGroups: vi.fn(),
 }));
-vi.mock('../../actual-api.js', () => ({ runAqlQuery: vi.fn() }));
+vi.mock('../../actual-api.js', () => ({ runAqlQueries: vi.fn() }));
 
-import { runAqlQuery } from '../../actual-api.js';
+import { runAqlQueries } from '../../actual-api.js';
 import { fetchAllCategories, fetchAllCategoryGroups } from '../../core/data/fetch-categories.js';
 import { GetTransactionsDataFetcher } from './data-fetcher.js';
 import type { ParsedGetTransactionsInput } from './input-parser.js';
 
 type Call = [string, ...unknown[]];
 
-/** Each runAqlQuery call builds against a fake `q` that records its chain; resolves the next queued result. */
+/** Each query builds against a fake `q` that records its chain; resolves the matching queued result. */
 function recordQueries(...results: unknown[]): Call[][] {
   const queries: Call[][] = [];
-  vi.mocked(runAqlQuery).mockImplementation(async (build) => {
-    const calls: Call[] = [];
-    const chain: Record<string, (...args: unknown[]) => unknown> = {};
-    for (const method of ['filter', 'options', 'select', 'orderBy', 'limit', 'offset']) {
-      chain[method] = (...args: unknown[]) => {
-        calls.push([method, ...args]);
+  vi.mocked(runAqlQueries).mockImplementation(async (builds) =>
+    builds.map((build) => {
+      const calls: Call[] = [];
+      const chain: Record<string, (...args: unknown[]) => unknown> = {};
+      for (const method of ['filter', 'options', 'select', 'orderBy', 'limit', 'offset']) {
+        chain[method] = (...args: unknown[]) => {
+          calls.push([method, ...args]);
+          return chain;
+        };
+      }
+      build(((...args: unknown[]) => {
+        calls.push(['q', ...args]);
         return chain;
-      };
-    }
-    build(((...args: unknown[]) => {
-      calls.push(['q', ...args]);
-      return chain;
-    }) as never);
-    queries.push(calls);
-    return results[queries.length - 1] as never;
-  });
+      }) as never);
+      queries.push(calls);
+      return results[queries.length - 1];
+    })
+  );
   return queries;
 }
 

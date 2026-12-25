@@ -61,8 +61,15 @@ export class GetTransactionsInputParser {
       if (/^[$:]/.test(parsed[key] ?? '')) throw new Error(`${key} must not start with $ or :`);
     }
     for (const key of ['startDate', 'endDate'] as const) {
-      if (parsed[key] !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(parsed[key])) {
+      const value = parsed[key];
+      if (value !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
         throw new Error(`${key} must be a date in YYYY-MM-DD format`);
+      }
+      // Reason: ActualQL turns the string into an integer without checking it, so 2025-02-30 would
+      // silently shift the window; a real date survives a round trip through Date unchanged.
+      const time = value === undefined ? 0 : Date.parse(`${value}T00:00:00Z`);
+      if (value !== undefined && (Number.isNaN(time) || new Date(time).toISOString().slice(0, 10) !== value)) {
+        throw new Error(`${key} is not a real calendar date: ${value}`);
       }
     }
     if (parsed.categoryId !== undefined && parsed.categoryName !== undefined) {
