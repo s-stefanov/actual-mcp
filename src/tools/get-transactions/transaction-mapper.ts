@@ -27,7 +27,10 @@ export class GetTransactionsMapper {
       date: formatDate(t.date),
       payee: t.payee_name || t.payee || '(No payee)',
       // Reason: a split parent has no category of its own; its categories live on the subtransactions.
-      category: t.category_name || t.category || (t.subtransactions?.length ? '(Split)' : '(Uncategorized)'),
+      category:
+        (t.category_name || t.category || (t.subtransactions?.length ? '(Split)' : '(Uncategorized)')) +
+        // Reason: a split comes back whole, so mark lines that are only context and didn't match the filter.
+        (t._unmatched ? ' (outside filter)' : ''),
       amount: formatAmount(t.amount),
       notes: t.notes || '',
       cleared: t.cleared ?? false,

@@ -182,7 +182,7 @@ The server keeps one shared Actual connection for its entire lifetime and serial
 - **Inputs:** `accountId`, `startDate`, `endDate`, `minAmount`, `maxAmount` (currency units), `categoryId` or `categoryName`, `payeeName`, `uncategorized`, `limit`, `offset`.
 - **Paging:** `limit` defaults to 100. The report says where the page sits and which `offset` to use next, e.g. `Showing 51–100 of 340 matching transactions. Next page: offset 100.`
 - **`uncategorized: true`** matches Actual's Uncategorized view: on-budget accounts, no category, not a split parent, and not a transfer between two on-budget accounts. Results shift as you categorise, so after working through a page, call again from `offset: 0`.
-- **Splits** come back whole (parent plus every line) when any line matches. Combined filters apply to each row separately: a split matches when one row, the parent or a single line, meets all the filters. For example, `minAmount` can match the split's total on the parent, and `categoryName` together with `payeeName` needs one line with both.
+- **Splits** come back whole (parent plus every line) when any line matches; lines that don't match show `(outside filter)` after their category. Combined filters apply to each row separately: a split matches when one row, the parent or a single line, meets all the filters. For example, `minAmount` can match the split's total on the parent, and `categoryName` together with `payeeName` needs one line with both.
 
 Changes from earlier versions:
 
