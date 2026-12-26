@@ -53,6 +53,13 @@ async function loadLocalBudget(budgets: BudgetFile[], dataDir: string): Promise<
   await api.loadBudget(budget.id);
 }
 
+interface BudgetChoice {
+  /** The ID to pass to `api.downloadBudget()`. */
+  syncId: string;
+  /** Local copy that the download overwrites, because its sync was reset on the server. */
+  resetCopy?: { id: string; groupId: string };
+}
+
 /**
  * Choose which budget to download when `ACTUAL_BUDGET_SYNC_ID` is not set.
  *
@@ -61,38 +68,18 @@ async function loadLocalBudget(budgets: BudgetFile[], dataDir: string): Promise<
  * because a sync reset gives the file a new one.
  *
  * @param budgets - Budgets returned by `api.getBudgets()`
- * @returns The ID to pass to `api.downloadBudget()`
+ * @returns The budget to download
  */
-function chooseSyncId(budgets: BudgetFile[]): string {
+function chooseBudget(budgets: BudgetFile[]): BudgetChoice {
   const serverSyncIds = new Map(budgets.filter((b) => b.state === 'remote').map((b) => [b.cloudFileId, b.groupId]));
-  const synced = budgets.filter((b) => b.groupId);
-  return (
-    synced.map((b) => serverSyncIds.get(b.cloudFileId)).find(Boolean) ||
-    // Reason: the list has no server files when fetching them failed, so still try the local copy.
-    synced[0]?.groupId ||
-    budgets[0].cloudFileId ||
-    budgets[0].id ||
-    ''
-  );
-}
-
-/**
- * After a sync reset, `api.downloadBudget()` overwrites the local database. Changes that were
- * never synced exist only there, so save the file next to it first.
- *
- * @param budgets - Budgets returned by `api.getBudgets()`
- * @param syncId - Sync ID about to be downloaded
- * @param dataDir - Local directory for budget data
- */
-function saveDatabaseBeforeReset(budgets: BudgetFile[], syncId: string, dataDir: string): void {
-  if (budgets.some((b) => b.id && b.groupId === syncId)) return;
-  const cloudFileId = budgets.find((b) => b.groupId === syncId)?.cloudFileId;
-  const local = budgets.find((b) => b.id && b.groupId && b.cloudFileId === cloudFileId);
-  if (!local?.id) return;
-  const budgetDir = path.join(dataDir, local.id);
-  const saved = path.join(budgetDir, `db.before-reset-${local.groupId}.sqlite`);
-  fs.copyFileSync(path.join(budgetDir, 'db.sqlite'), saved);
-  console.error(`Sync was reset on the server. Saved the previous local database to ${saved}`);
+  for (const { id, cloudFileId, groupId } of budgets) {
+    if (!groupId) continue;
+    const syncId = serverSyncIds.get(cloudFileId);
+    // Reason: only local copies have an `id`; the server's own entries match themselves here.
+    if (syncId) return { syncId, resetCopy: id && groupId !== syncId ? { id, groupId } : undefined };
+  }
+  // Reason: no server files are listed when the server has none or the request failed, so try the local copy.
+  return { syncId: budgets.find((b) => b.groupId)?.groupId || budgets[0].cloudFileId || budgets[0].id || '' };
 }
 
 /**
@@ -103,8 +90,14 @@ function saveDatabaseBeforeReset(budgets: BudgetFile[], syncId: string, dataDir:
  */
 async function downloadServerBudget(budgets: BudgetFile[], dataDir: string): Promise<void> {
   const wanted = process.env.ACTUAL_BUDGET_SYNC_ID;
-  const syncId = wanted || chooseSyncId(budgets);
-  if (!wanted) saveDatabaseBeforeReset(budgets, syncId, dataDir);
+  const { syncId, resetCopy }: BudgetChoice = wanted ? { syncId: wanted } : chooseBudget(budgets);
+  if (resetCopy) {
+    // Reason: changes that were never synced exist only in the database that the download overwrites.
+    const budgetDir = path.join(dataDir, resetCopy.id);
+    const saved = path.join(budgetDir, `db.before-reset-${encodeURIComponent(resetCopy.groupId)}.sqlite`);
+    fs.copyFileSync(path.join(budgetDir, 'db.sqlite'), saved);
+    console.error(`Sync was reset on the server. Saved the previous local database to ${saved}`);
+  }
   console.error(`Loading budget: ${syncId}`);
   const password = process.env.ACTUAL_BUDGET_ENCRYPTION_PASSWORD;
   try {

@@ -117,6 +117,13 @@ describe('ActualConnection budget choice with a server URL', () => {
       expect(api.downloadBudget).toHaveBeenCalledOnce();
     });
 
+    it('keeps the saved database in the budget folder whatever the sync ID contains', async () => {
+      vi.mocked(api.getBudgets).mockResolvedValue([local(1, 'x/../../old'), remote(1)] as never);
+      await getActualConnection().ensureReady();
+      expect(fs.readdirSync(dataDir)).toEqual(['local-1', 'local-2']);
+      expect(fs.readdirSync(path.join(dataDir, 'local-1'))).toHaveLength(2);
+    });
+
     it('does not download a reset budget when the local database cannot be saved', async () => {
       fs.rmSync(path.join(dataDir, 'local-1', 'db.sqlite'));
       vi.mocked(api.getBudgets).mockResolvedValue([local(1, 'old'), remote(1)] as never);
