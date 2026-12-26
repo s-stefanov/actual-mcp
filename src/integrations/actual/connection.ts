@@ -87,7 +87,7 @@ function chooseBudget(budgets: BudgetFile[]): BudgetChoice {
 }
 
 /**
- * Copy a local database that is about to be overwritten. Changes that were never synced exist only there.
+ * Set aside a local database that is about to be replaced. Changes that were never synced exist only there.
  *
  * @param budgetDir - Folder of the local copy
  * @param syncId - Sync ID of the budget that replaces it
@@ -95,13 +95,14 @@ function chooseBudget(budgets: BudgetFile[]): BudgetChoice {
 function saveDatabase(budgetDir: string, syncId: string): void {
   const database = path.join(budgetDir, 'db.sqlite');
   const saved = path.join(budgetDir, `db.before-reset-${encodeURIComponent(syncId)}.sqlite`);
-  // Reason: an interrupted download can leave the folder without a database, so there is nothing to save.
-  if (!fs.existsSync(database)) return;
-  // Reason: SQLite needs the journal to repair a database whose last write was interrupted.
-  fs.rmSync(`${saved}-journal`, { force: true });
-  if (fs.existsSync(`${database}-journal`)) fs.copyFileSync(`${database}-journal`, `${saved}-journal`);
-  fs.copyFileSync(database, saved);
-  console.error(`The server has a new version of this budget. Saved the previous local database to ${saved}`);
+  // Reason: an interrupted write leaves a journal that SQLite needs to repair this database. Moved along
+  // and moved first, it can never be applied to the downloaded one.
+  for (const suffix of ['-journal', '']) {
+    if (fs.existsSync(database + suffix)) fs.renameSync(database + suffix, saved + suffix);
+  }
+  if (fs.existsSync(saved)) {
+    console.error(`The server has a new version of this budget. The previous local database is kept as ${saved}`);
+  }
 }
 
 /**

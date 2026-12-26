@@ -122,7 +122,7 @@ describe('ActualConnection budget choice with a server URL', () => {
       vi.mocked(api.getBudgets).mockResolvedValue([local(1, 'old'), remote(1, syncId)] as never);
       await getActualConnection().ensureReady();
       expect(fs.readdirSync(dataDir)).toEqual(['local-1', 'local-2']);
-      expect(fs.readdirSync(path.join(dataDir, 'local-1'))).toHaveLength(2);
+      expect(fs.readdirSync(path.join(dataDir, 'local-1'))).toEqual(['db.before-reset-x%2F..%2F..%2Fnew.sqlite']);
     });
 
     it('saves the copy that gets replaced even if it has no sync ID', async () => {
@@ -131,12 +131,13 @@ describe('ActualConnection budget choice with a server URL', () => {
       expect(fs.readdirSync(path.join(dataDir, 'local-1'))).toContain('db.before-reset-sync-1.sqlite');
     });
 
-    it('saves the rollback journal of an interrupted write', async () => {
+    it('moves the rollback journal of an interrupted write along with the database', async () => {
       const dir = path.join(dataDir, 'local-1');
       fs.writeFileSync(path.join(dir, 'db.sqlite-journal'), 'journal');
       vi.mocked(api.getBudgets).mockResolvedValue([local(1, 'old'), remote(1)] as never);
       await getActualConnection().ensureReady();
       expect(fs.readFileSync(path.join(dir, 'db.before-reset-sync-1.sqlite-journal'), 'utf8')).toBe('journal');
+      expect(fs.existsSync(path.join(dir, 'db.sqlite-journal'))).toBe(false);
     });
 
     it('retries the download when an earlier attempt already saved and removed the database', async () => {
