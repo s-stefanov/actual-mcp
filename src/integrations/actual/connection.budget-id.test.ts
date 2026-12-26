@@ -149,10 +149,19 @@ describe('ActualConnection budget choice with a server URL', () => {
       expect(fs.readdirSync(dir)).toEqual(['db.before-reset-sync-1.sqlite']);
     });
 
-    it('does not download a reset budget when the local database cannot be saved', async () => {
-      fs.mkdirSync(path.join(dataDir, 'local-1', 'db.before-reset-sync-1.sqlite'));
+    it('never overwrites a database that was saved earlier', async () => {
+      const dir = path.join(dataDir, 'local-1');
+      fs.writeFileSync(path.join(dir, 'db.before-reset-sync-1.sqlite'), 'unsynced changes');
       vi.mocked(api.getBudgets).mockResolvedValue([local(1, 'old'), remote(1)] as never);
-      await expect(getActualConnection().ensureReady()).rejects.toThrow('db.before-reset-sync-1.sqlite');
+      await getActualConnection().ensureReady();
+      expect(fs.readFileSync(path.join(dir, 'db.before-reset-sync-1.sqlite'), 'utf8')).toBe('unsynced changes');
+      expect(fs.readdirSync(dir)).toEqual(['db.before-reset-sync-1-2.sqlite', 'db.before-reset-sync-1.sqlite']);
+    });
+
+    it('does not download a reset budget when the local database cannot be saved', async () => {
+      // Reason: the sync ID makes the file name too long for the file system, so the rename fails.
+      vi.mocked(api.getBudgets).mockResolvedValue([local(1, 'old'), remote(1, 'x'.repeat(300))] as never);
+      await expect(getActualConnection().ensureReady()).rejects.toThrow('ENAMETOOLONG');
       expect(api.downloadBudget).not.toHaveBeenCalled();
     });
 

@@ -94,7 +94,10 @@ function chooseBudget(budgets: BudgetFile[]): BudgetChoice {
  */
 function saveDatabase(budgetDir: string, syncId: string): void {
   const database = path.join(budgetDir, 'db.sqlite');
-  const saved = path.join(budgetDir, `db.before-reset-${encodeURIComponent(syncId)}.sqlite`);
+  const name = path.join(budgetDir, `db.before-reset-${encodeURIComponent(syncId)}`);
+  let saved = `${name}.sqlite`;
+  // Reason: after a failed download, Actual can create an empty database here. It must not replace the saved one.
+  for (let n = 2; fs.existsSync(saved); n++) saved = `${name}-${n}.sqlite`;
   // Reason: an interrupted write leaves a journal that SQLite needs to repair this database. Moved along
   // and moved first, it can never be applied to the downloaded one.
   for (const suffix of ['-journal', '']) {
