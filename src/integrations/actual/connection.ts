@@ -53,6 +53,72 @@ async function loadLocalBudget(budgets: BudgetFile[], dataDir: string): Promise<
   await api.loadBudget(budget.id);
 }
 
+/**
+ * Choose which budget to download when `ACTUAL_BUDGET_SYNC_ID` is not set.
+ *
+ * `api.getBudgets()` lists local copies first and does not check them against the server.
+ * A copy is only used if the server still has that file, and then with the server's sync ID,
+ * because a sync reset gives the file a new one.
+ *
+ * @param budgets - Budgets returned by `api.getBudgets()`
+ * @returns The ID to pass to `api.downloadBudget()`
+ */
+function chooseSyncId(budgets: BudgetFile[]): string {
+  const serverSyncIds = new Map(budgets.filter((b) => b.state === 'remote').map((b) => [b.cloudFileId, b.groupId]));
+  const synced = budgets.filter((b) => b.groupId);
+  return (
+    synced.map((b) => serverSyncIds.get(b.cloudFileId)).find(Boolean) ||
+    // Reason: the list has no server files when fetching them failed, so still try the local copy.
+    synced[0]?.groupId ||
+    budgets[0].cloudFileId ||
+    budgets[0].id ||
+    ''
+  );
+}
+
+/**
+ * After a sync reset, `api.downloadBudget()` overwrites the local database. Changes that were
+ * never synced exist only there, so save the file next to it first.
+ *
+ * @param budgets - Budgets returned by `api.getBudgets()`
+ * @param syncId - Sync ID about to be downloaded
+ * @param dataDir - Local directory for budget data
+ */
+function saveDatabaseBeforeReset(budgets: BudgetFile[], syncId: string, dataDir: string): void {
+  if (budgets.some((b) => b.id && b.groupId === syncId)) return;
+  const cloudFileId = budgets.find((b) => b.groupId === syncId)?.cloudFileId;
+  const local = budgets.find((b) => b.id && b.groupId && b.cloudFileId === cloudFileId);
+  if (!local?.id) return;
+  const budgetDir = path.join(dataDir, local.id);
+  const saved = path.join(budgetDir, `db.before-reset-${local.groupId}.sqlite`);
+  fs.copyFileSync(path.join(budgetDir, 'db.sqlite'), saved);
+  console.error(`Sync was reset on the server. Saved the previous local database to ${saved}`);
+}
+
+/**
+ * Download a budget from the server, or sync the local copy if there is one.
+ *
+ * @param budgets - Budgets returned by `api.getBudgets()`
+ * @param dataDir - Local directory for budget data
+ */
+async function downloadServerBudget(budgets: BudgetFile[], dataDir: string): Promise<void> {
+  const wanted = process.env.ACTUAL_BUDGET_SYNC_ID;
+  const syncId = wanted || chooseSyncId(budgets);
+  if (!wanted) saveDatabaseBeforeReset(budgets, syncId, dataDir);
+  console.error(`Loading budget: ${syncId}`);
+  const password = process.env.ACTUAL_BUDGET_ENCRYPTION_PASSWORD;
+  try {
+    await api.downloadBudget(syncId, password ? { password } : undefined);
+  } catch (err) {
+    if (wanted) throw err;
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `${reason} To choose which budget opens, set ACTUAL_BUDGET_SYNC_ID to the sync ID of a budget on the Actual server.`,
+      { cause: err }
+    );
+  }
+}
+
 type ConnectionState = 'idle' | 'initializing' | 'ready' | 'closing' | 'closed' | 'failed';
 type ActualApi = Awaited<ReturnType<typeof api.init>>;
 type InitConfig = NonNullable<Parameters<typeof api.init>[0]>;
@@ -218,21 +284,7 @@ export class ActualConnection {
       }
 
       if (process.env.ACTUAL_SERVER_URL) {
-        // Reason: downloadBudget() only matches the sync ID, which getBudgets() returns as groupId.
-        // Local-only entries have no groupId, so the first entry is not always the right one.
-        const budgetId: string =
-          process.env.ACTUAL_BUDGET_SYNC_ID ||
-          budgets.find((b) => b.groupId)?.groupId ||
-          budgets[0].cloudFileId ||
-          budgets[0].id ||
-          '';
-        console.error(`Loading budget: ${budgetId}`);
-        await api.downloadBudget(
-          budgetId,
-          process.env.ACTUAL_BUDGET_ENCRYPTION_PASSWORD
-            ? { password: process.env.ACTUAL_BUDGET_ENCRYPTION_PASSWORD }
-            : undefined
-        );
+        await downloadServerBudget(budgets, dataDir);
       } else {
         await loadLocalBudget(budgets, dataDir);
       }

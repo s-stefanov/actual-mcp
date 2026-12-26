@@ -134,7 +134,8 @@ export ACTUAL_DATA_DIR="/path/to/your/actual/data"
 export ACTUAL_SERVER_URL="https://your-actual-server.com"
 export ACTUAL_PASSWORD="your-password"
 
-# Specific budget to use (optional)
+# Specific budget to use (optional). Without it, the MCP server opens the budget it already
+# downloaded if that still exists on the Actual server, otherwise the first one listed there.
 export ACTUAL_BUDGET_SYNC_ID="your-budget-id"
 
 # How long downloaded data stays fresh before the server re-syncs, in ms

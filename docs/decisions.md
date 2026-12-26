@@ -14,6 +14,13 @@ To add one, put a new entry at the top:
 - **Spec:** link to the design spec, if there is one.
 ```
 
+## 2026-12-26 — Without a sync ID, stay on the downloaded budget while the server has it
+
+- **Status:** in place.
+- **Decision:** when `ACTUAL_BUDGET_SYNC_ID` is not set, the first local copy whose file still exists on the Actual server is opened, using the server's current sync ID. If there is none, the first synced budget on the server is opened. Before a reset budget replaces a local copy, its database is saved as `db.before-reset-<old sync ID>.sqlite` in the budget's folder.
+- **Why:** a local copy of a deleted or reset budget made every call fail, also after a restart. Matching by file ID keeps people with several budgets on the one they had, and the saved database keeps changes that never reached the server.
+- **Rejected:** always taking the first budget the server lists, because it could switch people with several budgets to a different one. Actual's own backups, because they are pruned while the budget is open.
+
 ## 2026-12-25 — One local check command, a 500-line ratchet and a PR template
 
 - **Status:** in place.

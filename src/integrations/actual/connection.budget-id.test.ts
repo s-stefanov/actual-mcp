@@ -1,4 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 
 vi.mock('@actual-app/api', () => ({
   init: vi.fn(),
@@ -61,5 +64,84 @@ describe('ActualConnection budget choice with a server URL', () => {
     vi.mocked(api.getBudgets).mockResolvedValue([{ id: 'local-1', groupId: 'sync-1', name: 'B' }] as never);
     await getActualConnection().ensureReady();
     expect(api.downloadBudget).toHaveBeenCalledExactlyOnceWith('chosen', undefined);
+  });
+
+  describe('with local copies that may be outdated', () => {
+    const local = (n: number, groupId = `sync-${n}`): object => ({
+      id: `local-${n}`,
+      cloudFileId: `cloud-${n}`,
+      groupId,
+      name: `Budget ${n}`,
+    });
+    const remote = (n: number, groupId: string | null = `sync-${n}`): object => ({
+      state: 'remote',
+      cloudFileId: `cloud-${n}`,
+      groupId,
+      name: `Budget ${n}`,
+    });
+    let dataDir: string;
+
+    beforeEach(() => {
+      dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'actual-budget-id-'));
+      vi.stubEnv('ACTUAL_DATA_DIR', dataDir);
+      for (const id of ['local-1', 'local-2']) {
+        fs.mkdirSync(path.join(dataDir, id));
+        fs.writeFileSync(path.join(dataDir, id, 'db.sqlite'), `data of ${id}`);
+      }
+    });
+
+    afterEach(() => {
+      fs.rmSync(dataDir, { recursive: true, force: true });
+    });
+
+    it.each([
+      ['keeps the first local copy when it is current', [local(2), local(1), remote(1), remote(2)], 'sync-2'],
+      ['skips a copy whose budget was deleted', [local(1), local(2), remote(3), remote(2)], 'sync-2'],
+      ['uses a server budget when every copy was deleted', [local(1), remote(3)], 'sync-3'],
+      ['stays on the same budget after a sync reset', [local(1, 'old'), local(2), remote(2), remote(1)], 'sync-1'],
+      ['skips a budget that has no sync ID on the server', [local(1), remote(1, null), remote(2)], 'sync-2'],
+      ['tries the local copy when the server lists nothing', [local(1)], 'sync-1'],
+    ])('%s', async (_label, budgets, expected) => {
+      vi.mocked(api.getBudgets).mockResolvedValue(budgets as never);
+      await getActualConnection().ensureReady();
+      expect(api.downloadBudget).toHaveBeenCalledExactlyOnceWith(expected, undefined);
+    });
+
+    it('saves the local database before a reset budget replaces it', async () => {
+      const saved = path.join(dataDir, 'local-1', 'db.before-reset-old.sqlite');
+      vi.mocked(api.getBudgets).mockResolvedValue([local(1, 'old'), remote(1)] as never);
+      vi.mocked(api.downloadBudget).mockImplementationOnce(async () => {
+        expect(fs.readFileSync(saved, 'utf8')).toBe('data of local-1');
+      });
+      await getActualConnection().ensureReady();
+      expect(api.downloadBudget).toHaveBeenCalledOnce();
+    });
+
+    it('does not download a reset budget when the local database cannot be saved', async () => {
+      fs.rmSync(path.join(dataDir, 'local-1', 'db.sqlite'));
+      vi.mocked(api.getBudgets).mockResolvedValue([local(1, 'old'), remote(1)] as never);
+      await expect(getActualConnection().ensureReady()).rejects.toThrow('ENOENT');
+      expect(api.downloadBudget).not.toHaveBeenCalled();
+    });
+
+    it('saves nothing when the local copy is current', async () => {
+      vi.mocked(api.getBudgets).mockResolvedValue([local(1), remote(1)] as never);
+      await getActualConnection().ensureReady();
+      expect(fs.readdirSync(path.join(dataDir, 'local-1'))).toEqual(['db.sqlite']);
+    });
+  });
+
+  it('names ACTUAL_BUDGET_SYNC_ID when the budget cannot be opened', async () => {
+    vi.mocked(api.getBudgets).mockResolvedValue([{ id: 'local-1', groupId: 'sync-1', name: 'B' }] as never);
+    vi.mocked(api.downloadBudget).mockRejectedValueOnce(new Error('unknown problem'));
+    await expect(getActualConnection().ensureReady()).rejects.toThrow(/unknown problem.*ACTUAL_BUDGET_SYNC_ID/);
+  });
+
+  it('passes the error on unchanged when ACTUAL_BUDGET_SYNC_ID is set', async () => {
+    vi.stubEnv('ACTUAL_BUDGET_SYNC_ID', 'chosen');
+    vi.mocked(api.getBudgets).mockResolvedValue([{ id: 'local-1', groupId: 'sync-1', name: 'B' }] as never);
+    const error = new Error('not found');
+    vi.mocked(api.downloadBudget).mockRejectedValueOnce(error);
+    await expect(getActualConnection().ensureReady()).rejects.toBe(error);
   });
 });
