@@ -95,8 +95,8 @@ function chooseBudget(budgets: BudgetFile[]): BudgetChoice {
 function saveDatabase(budgetDir: string, syncId: string): void {
   const database = path.join(budgetDir, 'db.sqlite');
   const saved = path.join(budgetDir, `db.before-reset-${encodeURIComponent(syncId)}.sqlite`);
-  // Reason: an interrupted download can leave the folder without its database after it was saved.
-  if (!fs.existsSync(database) && fs.existsSync(saved)) return;
+  // Reason: an interrupted download can leave the folder without a database, so there is nothing to save.
+  if (!fs.existsSync(database)) return;
   // Reason: SQLite needs the journal to repair a database whose last write was interrupted.
   fs.rmSync(`${saved}-journal`, { force: true });
   if (fs.existsSync(`${database}-journal`)) fs.copyFileSync(`${database}-journal`, `${saved}-journal`);

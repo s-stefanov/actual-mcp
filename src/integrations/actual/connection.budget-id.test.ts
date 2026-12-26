@@ -149,10 +149,17 @@ describe('ActualConnection budget choice with a server URL', () => {
     });
 
     it('does not download a reset budget when the local database cannot be saved', async () => {
+      fs.mkdirSync(path.join(dataDir, 'local-1', 'db.before-reset-sync-1.sqlite'));
+      vi.mocked(api.getBudgets).mockResolvedValue([local(1, 'old'), remote(1)] as never);
+      await expect(getActualConnection().ensureReady()).rejects.toThrow('db.before-reset-sync-1.sqlite');
+      expect(api.downloadBudget).not.toHaveBeenCalled();
+    });
+
+    it('downloads a reset budget when the local database is missing', async () => {
       fs.rmSync(path.join(dataDir, 'local-1', 'db.sqlite'));
       vi.mocked(api.getBudgets).mockResolvedValue([local(1, 'old'), remote(1)] as never);
-      await expect(getActualConnection().ensureReady()).rejects.toThrow('ENOENT');
-      expect(api.downloadBudget).not.toHaveBeenCalled();
+      await getActualConnection().ensureReady();
+      expect(api.downloadBudget).toHaveBeenCalledExactlyOnceWith('sync-1', undefined);
     });
 
     it('saves nothing when the local copy is current', async () => {
