@@ -102,7 +102,35 @@ describe.skipIf(!ctx.syncId)('server URL without a sync ID, with a local copy (e
     expect(res.isError, res.text).toBe(false);
     expect(res.text).toContain('First account');
     const [budgetDir] = fs.readdirSync(dataDir).filter((dir) => fs.existsSync(path.join(dataDir, dir, 'db.sqlite')));
-    expect(fs.existsSync(path.join(dataDir, budgetDir, `db.before-reset-${first}.sqlite`))).toBe(true);
+    expect(fs.readdirSync(path.join(dataDir, budgetDir)).filter((f) => f.startsWith('db.before-reset-'))).toHaveLength(
+      1
+    );
+  });
+
+  it('does not switch to another budget while a sync reset is unfinished', async () => {
+    const first = await createBudget('First');
+    await createBudget('Second');
+    expect((await call('get-accounts', {}, { ACTUAL_BUDGET_SYNC_ID: first })).text).toContain('First account');
+    // Reason: a reset first clears the sync ID on the server; the upload that sets a new one comes later.
+    const post = async (route: string, body: object): Promise<{ data?: { token: string } }> => {
+      const res = await fetch(`${server.url}${route}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      expect(res.status).toBe(200);
+      return (await res.json()) as { data?: { token: string } };
+    };
+    let fileId: string | undefined;
+    await onOtherDevice(async () => {
+      fileId = (await api.getBudgets()).find((b) => b.groupId === first)?.cloudFileId;
+    });
+    const login = await post('/account/login', { loginMethod: 'password', password: server.password });
+    await post('/sync/reset-user-file', { token: login.data?.token, fileId });
+
+    const res = await call('get-accounts');
+    expect(res.isError, res.text).toBe(true);
+    expect(res.text).toContain('ACTUAL_BUDGET_SYNC_ID');
   });
 
   it('stays on the budget that is already downloaded when the server has several', async () => {

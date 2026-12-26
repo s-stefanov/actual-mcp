@@ -56,8 +56,8 @@ async function loadLocalBudget(budgets: BudgetFile[], dataDir: string): Promise<
 interface BudgetChoice {
   /** The ID to pass to `api.downloadBudget()`. */
   syncId: string;
-  /** Local copy that the download overwrites, because its sync was reset on the server. */
-  resetCopy?: { id: string; groupId: string };
+  /** Folder of the local copy that the download overwrites, e.g. after a sync reset. */
+  overwrittenId?: string;
 }
 
 /**
@@ -72,14 +72,36 @@ interface BudgetChoice {
  */
 function chooseBudget(budgets: BudgetFile[]): BudgetChoice {
   const serverSyncIds = new Map(budgets.filter((b) => b.state === 'remote').map((b) => [b.cloudFileId, b.groupId]));
-  for (const { id, cloudFileId, groupId } of budgets) {
-    if (!groupId) continue;
-    const syncId = serverSyncIds.get(cloudFileId);
-    // Reason: only local copies have an `id`; the server's own entries match themselves here.
-    if (syncId) return { syncId, resetCopy: id && groupId !== syncId ? { id, groupId } : undefined };
-  }
+  const synced = budgets.filter((b) => b.groupId);
   // Reason: no server files are listed when the server has none or the request failed, so try the local copy.
-  return { syncId: budgets.find((b) => b.groupId)?.groupId || budgets[0].cloudFileId || budgets[0].id || '' };
+  const chosen = synced.find((b) => serverSyncIds.has(b.cloudFileId)) ?? synced[0];
+  if (!chosen?.groupId) return { syncId: budgets[0].cloudFileId || budgets[0].id || '' };
+
+  // Reason: the server has no sync ID while a reset is unfinished. The old one then fails, which is
+  // better than switching to another budget.
+  const syncId = serverSyncIds.get(chosen.cloudFileId) || chosen.groupId;
+  const local = budgets.filter((b) => b.id);
+  // Reason: downloadBudget() syncs a copy with this sync ID, else it overwrites the first copy of the file.
+  if (local.some((b) => b.groupId === syncId)) return { syncId };
+  return { syncId, overwrittenId: local.find((b) => b.cloudFileId === chosen.cloudFileId)?.id };
+}
+
+/**
+ * Copy a local database that is about to be overwritten. Changes that were never synced exist only there.
+ *
+ * @param budgetDir - Folder of the local copy
+ * @param syncId - Sync ID of the budget that replaces it
+ */
+function saveDatabase(budgetDir: string, syncId: string): void {
+  const database = path.join(budgetDir, 'db.sqlite');
+  const saved = path.join(budgetDir, `db.before-reset-${encodeURIComponent(syncId)}.sqlite`);
+  // Reason: an interrupted download can leave the folder without its database after it was saved.
+  if (!fs.existsSync(database) && fs.existsSync(saved)) return;
+  // Reason: SQLite needs the journal to repair a database whose last write was interrupted.
+  fs.rmSync(`${saved}-journal`, { force: true });
+  if (fs.existsSync(`${database}-journal`)) fs.copyFileSync(`${database}-journal`, `${saved}-journal`);
+  fs.copyFileSync(database, saved);
+  console.error(`The server has a new version of this budget. Saved the previous local database to ${saved}`);
 }
 
 /**
@@ -90,14 +112,8 @@ function chooseBudget(budgets: BudgetFile[]): BudgetChoice {
  */
 async function downloadServerBudget(budgets: BudgetFile[], dataDir: string): Promise<void> {
   const wanted = process.env.ACTUAL_BUDGET_SYNC_ID;
-  const { syncId, resetCopy }: BudgetChoice = wanted ? { syncId: wanted } : chooseBudget(budgets);
-  if (resetCopy) {
-    // Reason: changes that were never synced exist only in the database that the download overwrites.
-    const budgetDir = path.join(dataDir, resetCopy.id);
-    const saved = path.join(budgetDir, `db.before-reset-${encodeURIComponent(resetCopy.groupId)}.sqlite`);
-    fs.copyFileSync(path.join(budgetDir, 'db.sqlite'), saved);
-    console.error(`Sync was reset on the server. Saved the previous local database to ${saved}`);
-  }
+  const { syncId, overwrittenId }: BudgetChoice = wanted ? { syncId: wanted } : chooseBudget(budgets);
+  if (overwrittenId) saveDatabase(path.join(dataDir, overwrittenId), syncId);
   console.error(`Loading budget: ${syncId}`);
   const password = process.env.ACTUAL_BUDGET_ENCRYPTION_PASSWORD;
   try {

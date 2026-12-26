@@ -67,7 +67,7 @@ describe('ActualConnection budget choice with a server URL', () => {
   });
 
   describe('with local copies that may be outdated', () => {
-    const local = (n: number, groupId = `sync-${n}`): object => ({
+    const local = (n: number, groupId: string | null = `sync-${n}`): object => ({
       id: `local-${n}`,
       cloudFileId: `cloud-${n}`,
       groupId,
@@ -99,7 +99,7 @@ describe('ActualConnection budget choice with a server URL', () => {
       ['skips a copy whose budget was deleted', [local(1), local(2), remote(3), remote(2)], 'sync-2'],
       ['uses a server budget when every copy was deleted', [local(1), remote(3)], 'sync-3'],
       ['stays on the same budget after a sync reset', [local(1, 'old'), local(2), remote(2), remote(1)], 'sync-1'],
-      ['skips a budget that has no sync ID on the server', [local(1), remote(1, null), remote(2)], 'sync-2'],
+      ['does not switch budgets while a reset is unfinished', [local(1), remote(1, null), remote(2)], 'sync-1'],
       ['tries the local copy when the server lists nothing', [local(1)], 'sync-1'],
     ])('%s', async (_label, budgets, expected) => {
       vi.mocked(api.getBudgets).mockResolvedValue(budgets as never);
@@ -108,7 +108,7 @@ describe('ActualConnection budget choice with a server URL', () => {
     });
 
     it('saves the local database before a reset budget replaces it', async () => {
-      const saved = path.join(dataDir, 'local-1', 'db.before-reset-old.sqlite');
+      const saved = path.join(dataDir, 'local-1', 'db.before-reset-sync-1.sqlite');
       vi.mocked(api.getBudgets).mockResolvedValue([local(1, 'old'), remote(1)] as never);
       vi.mocked(api.downloadBudget).mockImplementationOnce(async () => {
         expect(fs.readFileSync(saved, 'utf8')).toBe('data of local-1');
@@ -118,10 +118,34 @@ describe('ActualConnection budget choice with a server URL', () => {
     });
 
     it('keeps the saved database in the budget folder whatever the sync ID contains', async () => {
-      vi.mocked(api.getBudgets).mockResolvedValue([local(1, 'x/../../old'), remote(1)] as never);
+      const syncId = 'x/../../new';
+      vi.mocked(api.getBudgets).mockResolvedValue([local(1, 'old'), remote(1, syncId)] as never);
       await getActualConnection().ensureReady();
       expect(fs.readdirSync(dataDir)).toEqual(['local-1', 'local-2']);
       expect(fs.readdirSync(path.join(dataDir, 'local-1'))).toHaveLength(2);
+    });
+
+    it('saves the copy that gets replaced even if it has no sync ID', async () => {
+      vi.mocked(api.getBudgets).mockResolvedValue([local(1, null), remote(1)] as never);
+      await getActualConnection().ensureReady();
+      expect(fs.readdirSync(path.join(dataDir, 'local-1'))).toContain('db.before-reset-sync-1.sqlite');
+    });
+
+    it('saves the rollback journal of an interrupted write', async () => {
+      const dir = path.join(dataDir, 'local-1');
+      fs.writeFileSync(path.join(dir, 'db.sqlite-journal'), 'journal');
+      vi.mocked(api.getBudgets).mockResolvedValue([local(1, 'old'), remote(1)] as never);
+      await getActualConnection().ensureReady();
+      expect(fs.readFileSync(path.join(dir, 'db.before-reset-sync-1.sqlite-journal'), 'utf8')).toBe('journal');
+    });
+
+    it('retries the download when an earlier attempt already saved and removed the database', async () => {
+      const dir = path.join(dataDir, 'local-1');
+      fs.renameSync(path.join(dir, 'db.sqlite'), path.join(dir, 'db.before-reset-sync-1.sqlite'));
+      vi.mocked(api.getBudgets).mockResolvedValue([local(1, 'old'), remote(1)] as never);
+      await getActualConnection().ensureReady();
+      expect(api.downloadBudget).toHaveBeenCalledExactlyOnceWith('sync-1', undefined);
+      expect(fs.readdirSync(dir)).toEqual(['db.before-reset-sync-1.sqlite']);
     });
 
     it('does not download a reset budget when the local database cannot be saved', async () => {
