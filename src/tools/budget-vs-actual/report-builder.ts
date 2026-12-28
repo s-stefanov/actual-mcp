@@ -15,7 +15,7 @@ export interface BudgetVsActualReport {
 }
 
 const AMOUNTS_IN =
-  'Integer cents. `spent` is positive and net of refunds; a category with more refunds than spending is negative. `balance` is signed, so a negative balance means overspent.';
+  'Integer cents. `spent` is net of refunds, for groups and categories: positive for net spending, negative for net refunds. `balance` is signed, so a negative balance means overspent.';
 
 export class BudgetVsActualReportBuilder {
   build(data: BudgetVsActualReportData): BudgetVsActualReport {
