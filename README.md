@@ -386,6 +386,18 @@ services:
       start_period: 10s
 ```
 
+For serverless or frequently restarted deployments, add `--stateless`:
+
+```bash
+actual-mcp --sse --stateless --port 3000
+```
+
+This makes the Streamable HTTP endpoints (`/` and `/mcp`) create a fresh transport for every
+request and omit `Mcp-Session-Id` response headers. Clients may continue sending an old session
+header after a container restart; stateless mode safely ignores it instead of returning
+`400 No valid session ID`. Stateful sessions remain the default, and the legacy `/sse` endpoint
+is unaffected.
+
 ## Example Queries
 
 Once connected, you can ask Claude questions like:
