@@ -27,6 +27,7 @@ import { getActualConnection } from './integrations/actual/connection.js';
 import { createServer } from './server.js';
 import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
 import { redirectConsoleToStderr } from './utils/redirect-console.js';
+import { ignoreOutputErrors, onClientDisconnect } from './utils/stdio-lifecycle.js';
 
 // Reason: dotenv@17 (dotenvx) prints to stdout by default, which breaks MCP stdio JSON parsing
 dotenv.config({ path: '.env', quiet: true } as Parameters<typeof dotenv.config>[0]);
@@ -147,22 +148,33 @@ const drainConnection = async (): Promise<void> => {
   }
 };
 
+const startShutdown = (shutdown: (reason: string) => Promise<void>, reason: string): void => {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  // Reason: shutdown()'s promise is otherwise discarded, so a throw inside it would
+  // only surface as an "unhandled rejection" -- which the handler below logs and
+  // swallows -- leaving the process running forever instead of exiting. Contain the
+  // error here and force the exit ourselves.
+  shutdown(reason).catch((err: unknown) => {
+    console.error(`Error during shutdown: ${toErrorMessage(err)}`);
+    process.exit(1);
+  });
+};
+
 const onShutdownSignal = (shutdown: (signal: string) => Promise<void>): void => {
+  // Reason: counts signals only. MCP clients close stdin and then send SIGTERM, and that
+  // first signal must not cut short the drain that closing stdin started.
+  let signalled = false;
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
     process.on(signal, () => {
-      if (shuttingDown) process.exit(1);
-      shuttingDown = true;
-      // Reason: shutdown()'s promise is otherwise discarded, so a throw inside it would
-      // only surface as an "unhandled rejection" -- which the handler below logs and
-      // swallows -- leaving the process running forever instead of exiting. Contain the
-      // error here and force the exit ourselves.
-      shutdown(signal).catch((err: unknown) => {
-        console.error(`Error during shutdown: ${toErrorMessage(err)}`);
-        process.exit(1);
-      });
+      if (signalled) process.exit(1);
+      signalled = true;
+      startShutdown(shutdown, signal);
     });
   }
 };
+
+ignoreOutputErrors();
 
 // Reason: a rejection or throw from anywhere in the process (e.g. an unawaited async
 // side-effect inside @actual-app/api, see s-stefanov/actual-mcp#150 and #95) otherwise
@@ -447,8 +459,8 @@ async function main(): Promise<void> {
     await server.connect(transport);
     console.error('Actual Budget MCP Server (stdio) started');
 
-    const shutdown = async (signal: string): Promise<void> => {
-      console.error(`${signal} received, shutting down server`);
+    const shutdown = async (reason: string): Promise<void> => {
+      console.error(`${reason} received, shutting down server`);
       // Reason: await the MCP server's own close before draining the Actual connection,
       // for the same reason as the HTTP path -- so a handler still in flight doesn't
       // reach ActualConnection.run() after drainAndClose() has closed it. A rejected
@@ -461,6 +473,7 @@ async function main(): Promise<void> {
       process.exit(0);
     };
     onShutdownSignal(shutdown);
+    onClientDisconnect(() => startShutdown(shutdown, 'Client disconnect'));
   }
 }
 
