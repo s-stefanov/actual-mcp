@@ -70,6 +70,33 @@ describe('BudgetVsActualAggregator', () => {
     ]);
   });
 
+  it('keeps a net refund negative, so the categories add up to their group', () => {
+    const month = budgetMonth({
+      categoryGroups: [
+        {
+          id: 'group-1',
+          name: 'Travel',
+          is_income: false,
+          spent: -20000,
+          categories: [
+            { id: 'cat-1', name: 'Flights', group_id: 'group-1', spent: 30000 },
+            { id: 'cat-2', name: 'Hotel', group_id: 'group-1', spent: -50000 },
+          ],
+        },
+        { id: 'group-2', name: 'Returns', is_income: false, spent: 1000, categories: [] },
+      ],
+    });
+
+    const [travel, returns] = new BudgetVsActualAggregator().aggregate([month], { includeHidden: false })[0].groups;
+
+    expect(travel.spent).toBe(20000);
+    expect(travel.categories.map((c) => [c.name, c.spent])).toEqual([
+      ['Flights', -30000],
+      ['Hotel', 50000],
+    ]);
+    expect(returns.spent).toBe(-1000);
+  });
+
   it('excludes income groups, and hidden rows unless asked for them', () => {
     const month = budgetMonth({
       categoryGroups: [

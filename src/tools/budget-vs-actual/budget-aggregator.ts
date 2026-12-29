@@ -29,9 +29,10 @@ export class BudgetVsActualAggregator {
         id: group.id,
         name: group.name,
         budgeted: group.budgeted ?? 0,
-        // Reason: Actual reports outflow as a negative `spent`; the report shows
-        // spending as a positive magnitude, so normalize the sign once here.
-        spent: Math.abs(group.spent ?? 0),
+        // Reason: Actual reports outflow as a negative `spent`; the report shows spending as a
+        // positive figure. Flip the sign rather than drop it, so a net refund stays a refund.
+        // Subtracting from 0 avoids -0.
+        spent: 0 - (group.spent ?? 0),
         balance: group.balance ?? 0,
         categories: this.buildCategories(group, options),
       }));
@@ -45,7 +46,7 @@ export class BudgetVsActualAggregator {
         name: category.name,
         group: group.name,
         budgeted: category.budgeted ?? 0,
-        spent: Math.abs(category.spent ?? 0),
+        spent: 0 - (category.spent ?? 0),
         balance: category.balance ?? 0,
         carryover: Boolean(category.carryover),
       }));
