@@ -3,7 +3,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createServer } from 'node:net';
+import { request } from 'node:http';
+import { createServer, connect } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
@@ -91,6 +92,86 @@ describe.skipIf(!ctx.syncId)('HTTP server with a bearer token (e2e)', () => {
     const exited = new Promise<number | null>((resolve) => server.once('exit', resolve));
     server.kill('SIGTERM');
     expect(await exited).toBe(0);
+  });
+});
+
+describe.skipIf(!ctx.syncId)('HTTP server without a bearer token (e2e)', () => {
+  let server: ChildProcess;
+  let port: number;
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'actual-e2e-local-only-'));
+  const lanAddress = Object.values(os.networkInterfaces())
+    .flat()
+    .find((address) => address?.family === 'IPv4' && !address.internal)?.address;
+
+  // Reason: fetch does not allow setting the Host header.
+  const status = (method: string, route: string, headers: Record<string, string>): Promise<number | undefined> =>
+    new Promise((resolve, reject) => {
+      const req = request({ host: '127.0.0.1', port, method, path: route, headers, agent: false }, (res) => {
+        resolve(res.statusCode);
+        res.destroy();
+      });
+      req.on('error', reject);
+      req.end();
+    });
+
+  const canConnect = (host: string): Promise<boolean> =>
+    new Promise((resolve) => {
+      const socket = connect({ host, port, timeout: 5_000 });
+      const finish = (connected: boolean): void => {
+        socket.destroy();
+        resolve(connected);
+      };
+      socket.once('connect', () => finish(true));
+      socket.once('error', () => finish(false));
+      socket.once('timeout', () => finish(false));
+    });
+
+  beforeAll(async () => {
+    port = await freePort();
+    server = spawn('node', ['build/index.js', '--sse', '--port', String(port)], {
+      env: {
+        ...process.env,
+        ACTUAL_SERVER_URL: ctx.url,
+        ACTUAL_PASSWORD: ctx.password,
+        ACTUAL_BUDGET_SYNC_ID: ctx.syncId,
+        ACTUAL_DATA_DIR: dataDir,
+        ACTUAL_SESSION_TOKEN: '',
+      },
+      stdio: 'ignore',
+    });
+    await vi.waitFor(async () => expect(await status('GET', '/health', {})).toBe(200), { timeout: 20_000 });
+  });
+
+  afterAll(() => {
+    server?.kill('SIGKILL');
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  it('answers tool calls from this machine', async () => {
+    const client = new Client({ name: 'e2e-local-only', version: '1.0.0' }, { capabilities: {} });
+    await client.connect(new StreamableHTTPClientTransport(new URL(`http://localhost:${port}/mcp`)));
+    const result = await client.callTool({ name: 'get-accounts', arguments: {} });
+    expect(JSON.stringify(result.content)).toContain('Checking');
+    await client.close();
+  });
+
+  it.each([
+    ['POST', '/mcp'],
+    ['POST', '/'],
+    ['GET', '/sse'],
+    ['POST', '/messages'],
+  ])('refuses a foreign Host or Origin on %s %s', async (method, route) => {
+    expect(await status(method, route, { Host: `evil.example:${port}` })).toBe(403);
+    expect(await status(method, route, { Origin: 'https://evil.example' })).toBe(403);
+  });
+
+  it('serves /health whatever the Host header is', async () => {
+    expect(await status('GET', '/health', { Host: 'actual-mcp:3000' })).toBe(200);
+  });
+
+  it.skipIf(!lanAddress)('does not accept connections on other network addresses', async () => {
+    expect(await canConnect('127.0.0.1')).toBe(true);
+    expect(await canConnect(lanAddress!)).toBe(false);
   });
 });
 

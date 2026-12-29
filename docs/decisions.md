@@ -14,6 +14,13 @@ To add one, put a new entry at the top:
 - **Spec:** link to the design spec, if there is one.
 ```
 
+## 2026-12-28 — HTTP mode without a token is for this machine only
+
+- **Status:** in place.
+- **Decision:** without `--enable-bearer`, HTTP mode listens on `127.0.0.1` and refuses requests with a non-local Host or Origin header, or cross-site browser requests without an Origin. Documented URLs use `127.0.0.1`, because `localhost` can resolve to `::1` first. Docker with a published port, other machines, and tunnels or proxies need `--enable-bearer`.
+- **Why:** without a token nothing identifies the caller, so other machines and web pages (through DNS rebinding) could read or change the budget. Local setups without a token, such as Codex and the MCP Registry entry, keep working.
+- **Rejected:** refusing to start without a token, which breaks safe local setups; a flag or `--host` option that opens the server without a token, because another machine can fake the Host header.
+
 ## 2026-12-25 — One local check command, a 500-line ratchet and a PR template
 
 - **Status:** in place.

@@ -361,7 +361,7 @@ docker run -i --rm \
 ```
 
 > ⚠️ Important: When using --enable-bearer, the BEARER_TOKEN environment variable must be set.  
-> 🔒 This is highly recommended if you're exposing your server via a public URL.
+> 🔒 Without `--enable-bearer`, only the machine running the server can connect: it listens on `127.0.0.1` and refuses requests with a non-local `Host` or `Origin` header, or that a browser marks as cross-site. Use `--enable-bearer` for Docker with a published port, for access from other machines, and always behind a tunnel or reverse proxy.
 
 ### Health check
 
@@ -410,8 +410,10 @@ Example Codex configuration:
 In `~/.codex/config.toml`:
 ```toml
 [mcp_servers.actual-budget]
-url = "http://localhost:3000"
+url = "http://127.0.0.1:3000"
 ```
+
+Use `127.0.0.1` rather than `localhost`: without `--enable-bearer` the server listens on IPv4 only, and `localhost` can resolve to the IPv6 address `::1` first.
 
 Point Codex at the same port you pass to `npm start -- --sse --port <PORT>`.
 
