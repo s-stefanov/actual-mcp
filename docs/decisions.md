@@ -14,6 +14,13 @@ To add one, put a new entry at the top:
 - **Spec:** link to the design spec, if there is one.
 ```
 
+## 2026-12-30 — Month-based reports accept at most 600 months
+
+- **Status:** in place.
+- **Decision:** `net-worth`, `budget-vs-actual`, `category-trends` and `balance-history` refuse a `months` value above `MAX_REPORT_MONTHS` (600, 50 years) with a validation error. The limit is part of their input schemas, so clients see it as `maximum`.
+- **Why:** these tools build one entry per requested month before reading any data, so a huge value blocked the server's only thread and then ran it out of memory (#307). 50 years covers any real budget history.
+- **Rejected:** no limit, which keeps the crash; clamping large values silently, which hides a wrong request; capping `cash-flow` and `monthly-summary` too, which do not build a list per month.
+
 ## 2026-12-28 — HTTP mode without a token is for this machine only
 
 - **Status:** in place.
