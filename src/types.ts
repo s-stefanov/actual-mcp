@@ -12,6 +12,14 @@ export interface BudgetFile {
   name: string;
 }
 
+/**
+ * Upper bound for the `months` argument of report tools that build one entry per month.
+ *
+ * Reason: those tools list every requested month before reading any data, so an unbounded
+ * value (e.g. 1e9) blocks the only thread and exhausts the heap. 600 months is 50 years.
+ */
+export const MAX_REPORT_MONTHS = 600;
+
 // Type definitions for tool arguments
 export const GetTransactionsArgsSchema = z.object({
   accountId: z.string().optional().describe('Account ID. Omit to search all accounts, on- and off-budget.'),
@@ -114,7 +122,7 @@ export type MonthlySummaryArgs = z.infer<typeof MonthlySummaryArgsSchema>;
 export const BalanceHistoryArgsSchema = z.object({
   accountId: z.string().min(1).optional(),
   includeOffBudget: z.boolean().default(false),
-  months: z.number().int().positive().default(3),
+  months: z.number().int().positive().max(MAX_REPORT_MONTHS).default(3),
 });
 
 export type BalanceHistoryArgs = z.infer<typeof BalanceHistoryArgsSchema>;
@@ -398,7 +406,7 @@ export interface MonthBalance {
 }
 
 export const BudgetVsActualArgsSchema = z.object({
-  months: z.number().optional().default(3).describe('Number of most recent months to report on'),
+  months: z.number().max(MAX_REPORT_MONTHS).optional().default(3).describe('Number of most recent months to report on'),
   categoryGroupName: z.string().optional().describe('Restrict the report to a single category group, by name'),
   includeHidden: z.boolean().optional().default(false).describe('Include categories and groups marked hidden'),
 });
@@ -406,7 +414,12 @@ export const BudgetVsActualArgsSchema = z.object({
 export type BudgetVsActualArgs = z.infer<typeof BudgetVsActualArgsSchema>;
 
 export const NetWorthArgsSchema = z.object({
-  months: z.number().optional().default(12).describe('Number of most recent months to report on'),
+  months: z
+    .number()
+    .max(MAX_REPORT_MONTHS)
+    .optional()
+    .default(12)
+    .describe('Number of most recent months to report on'),
   includeOffBudget: z
     .boolean()
     .optional()
@@ -418,7 +431,7 @@ export const NetWorthArgsSchema = z.object({
 export type NetWorthArgs = z.infer<typeof NetWorthArgsSchema>;
 
 export const CategoryTrendsArgsSchema = z.object({
-  months: z.number().optional().default(6).describe('Number of most recent months to report on'),
+  months: z.number().max(MAX_REPORT_MONTHS).optional().default(6).describe('Number of most recent months to report on'),
   categoryNames: z.array(z.string()).optional().describe('Restrict the report to these categories, by name'),
   categoryGroupName: z.string().optional().describe('Restrict the report to a single category group, by name'),
   includeIncome: z.boolean().optional().default(false).describe('Include income categories'),
