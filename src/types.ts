@@ -113,7 +113,7 @@ export const SpendingByCategoryArgsSchema = z.object({
 export type SpendingByCategoryArgs = z.infer<typeof SpendingByCategoryArgsSchema>;
 
 export const MonthlySummaryArgsSchema = z.object({
-  months: z.number().optional().default(3),
+  months: z.number().max(MAX_REPORT_MONTHS).optional().default(3),
   accountId: z.string().optional(),
 });
 
