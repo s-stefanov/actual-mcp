@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { CategoryTrendsInputParser } from './input-parser.js';
+import { MAX_REPORT_MONTHS } from '../../types.js';
 
 describe('CategoryTrendsInputParser', () => {
   const parser = new CategoryTrendsInputParser();
@@ -17,6 +18,12 @@ describe('CategoryTrendsInputParser', () => {
 
   it('rejects a non-positive month count', () => {
     expect(() => parser.parse({ months: 0 })).toThrow('months must be a positive number');
+  });
+
+  it('accepts up to MAX_REPORT_MONTHS and rejects more', () => {
+    expect(parser.parse({ months: MAX_REPORT_MONTHS }).months).toBe(MAX_REPORT_MONTHS);
+    expect(() => parser.parse({ months: MAX_REPORT_MONTHS + 1 })).toThrow();
+    expect(() => parser.parse({ months: 1_000_000_000 })).toThrow();
   });
 
   it('rejects a wrongly typed category filter', () => {
