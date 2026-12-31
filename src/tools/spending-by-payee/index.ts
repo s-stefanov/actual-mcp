@@ -13,7 +13,7 @@ export const schema = {
   name: 'spending-by-payee',
   description:
     'Rank payees by how much money was spent with (or received from) each one. Returns JSON; amounts are integer cents.',
-  inputSchema: toJSONSchema(SpendingByPayeeArgsSchema) as ToolInput,
+  inputSchema: toJSONSchema(SpendingByPayeeArgsSchema, { io: 'input' }) as ToolInput,
 };
 
 export async function handler(args: SpendingByPayeeArgs): Promise<CallToolResult> {

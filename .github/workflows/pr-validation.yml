@@ -32,6 +32,11 @@ jobs:
       - name: Build TypeScript
         run: npm run build
 
+      - name: Validate MCP tool schemas and token budget
+        run: |
+          node -e 'import("./build/tools/index.js").then(async ({ setupTools }) => { const fs = await import("node:fs"); const { ListToolsRequestSchema } = await import("@modelcontextprotocol/sdk/types.js"); const h = new Map(); setupTools({ setRequestHandler: (s, fn) => h.set(s, fn) }, true); fs.writeFileSync("/tmp/actual-tools.json", JSON.stringify(h.get(ListToolsRequestSchema)().tools)); })'
+          npx --yes mcp-schema-budget@0.1.2 check /tmp/actual-tools.json --dialects mcp-2026-core --max-total 25000
+
       - name: Run tests with coverage
         run: npm run test:coverage
 

@@ -13,7 +13,7 @@ export const schema = {
   name: 'budget-vs-actual',
   description:
     'Compare budgeted amounts against actual spending per category, for recent months. Returns JSON; amounts are integer cents.',
-  inputSchema: toJSONSchema(BudgetVsActualArgsSchema) as ToolInput,
+  inputSchema: toJSONSchema(BudgetVsActualArgsSchema, { io: 'input' }) as ToolInput,
 };
 
 export async function handler(args: BudgetVsActualArgs): Promise<CallToolResult> {

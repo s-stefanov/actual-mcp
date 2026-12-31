@@ -82,6 +82,27 @@ describe('setupTools', () => {
     });
   });
 
+  it('never marks defaulted optional report fields as required in inputSchema', () => {
+    const tools = listTools(true).tools;
+
+    for (const tool of tools) {
+      const schema = tool.inputSchema as {
+        required?: string[];
+        properties?: Record<string, { default?: unknown; description?: string }>;
+      };
+      const props = schema.properties ?? {};
+      for (const reqKey of schema.required ?? []) {
+        expect(
+          props[reqKey] && 'default' in props[reqKey],
+          `${tool.name}.${reqKey} has a default value and must not be marked required`
+        ).toBe(false);
+      }
+      for (const [propName, propSchema] of Object.entries(props)) {
+        expect(propSchema.description, `${tool.name}.${propName} is missing a description`).toBeTruthy();
+      }
+    }
+  });
+
   it('keeps dashboard tools findable under the sidebar\'s "Reports" wording', () => {
     const dashboardTools = listTools(true).tools.filter((t) => t.name.includes('dashboard'));
 
