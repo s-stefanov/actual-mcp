@@ -13,7 +13,7 @@ export const schema = {
   name: 'net-worth',
   description:
     'Track assets, liabilities, and net worth across all accounts over time. Returns JSON; amounts are integer cents.',
-  inputSchema: toJSONSchema(NetWorthArgsSchema) as ToolInput,
+  inputSchema: toJSONSchema(NetWorthArgsSchema, { io: 'input' }) as ToolInput,
 };
 
 export async function handler(args: NetWorthArgs): Promise<CallToolResult> {

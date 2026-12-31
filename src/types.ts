@@ -96,25 +96,25 @@ export const QueryArgsSchema = z.strictObject({
 export type QueryArgs = z.infer<typeof QueryArgsSchema>;
 
 export const SpendingByCategoryArgsSchema = z.object({
-  startDate: z.string().optional(),
-  endDate: z.string().optional(),
-  accountId: z.string().optional(),
-  includeIncome: z.boolean().optional(),
+  startDate: z.string().optional().describe('Start date in YYYY-MM-DD format'),
+  endDate: z.string().optional().describe('End date in YYYY-MM-DD format'),
+  accountId: z.string().optional().describe('Restrict the report to a single account'),
+  includeIncome: z.boolean().optional().describe('Include income categories in the breakdown'),
 });
 
 export type SpendingByCategoryArgs = z.infer<typeof SpendingByCategoryArgsSchema>;
 
 export const MonthlySummaryArgsSchema = z.object({
-  months: z.number().optional().default(3),
-  accountId: z.string().optional(),
+  months: z.number().optional().default(3).describe('Number of most recent months to summarize'),
+  accountId: z.string().optional().describe('Restrict the summary to a single account'),
 });
 
 export type MonthlySummaryArgs = z.infer<typeof MonthlySummaryArgsSchema>;
 
 export const BalanceHistoryArgsSchema = z.object({
-  accountId: z.string().min(1).optional(),
-  includeOffBudget: z.boolean().default(false),
-  months: z.number().int().positive().default(3),
+  accountId: z.string().min(1).optional().describe('Restrict balance history to a single account'),
+  includeOffBudget: z.boolean().default(false).describe('Include off-budget accounts when aggregating balances'),
+  months: z.number().int().positive().default(3).describe('Number of most recent months to include'),
 });
 
 export type BalanceHistoryArgs = z.infer<typeof BalanceHistoryArgsSchema>;

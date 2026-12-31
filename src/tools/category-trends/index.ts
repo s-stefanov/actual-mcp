@@ -13,7 +13,7 @@ export const schema = {
   name: 'category-trends',
   description:
     'Show how spending in each category changes month over month, with trend direction. Returns JSON; amounts are integer cents.',
-  inputSchema: toJSONSchema(CategoryTrendsArgsSchema) as ToolInput,
+  inputSchema: toJSONSchema(CategoryTrendsArgsSchema, { io: 'input' }) as ToolInput,
 };
 
 export async function handler(args: CategoryTrendsArgs): Promise<CallToolResult> {

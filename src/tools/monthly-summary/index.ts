@@ -14,7 +14,7 @@ import { MonthlySummaryArgsSchema, type MonthlySummaryArgs, ToolInput } from '..
 export const schema = {
   name: 'monthly-summary',
   description: 'Get monthly income, expenses, and savings',
-  inputSchema: toJSONSchema(MonthlySummaryArgsSchema) as ToolInput,
+  inputSchema: toJSONSchema(MonthlySummaryArgsSchema, { io: 'input' }) as ToolInput,
 };
 
 export async function handler(args: MonthlySummaryArgs): Promise<CallToolResult> {

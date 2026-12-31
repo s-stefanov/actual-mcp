@@ -12,7 +12,7 @@ import { CashFlowArgsSchema, type CashFlowArgs, ToolInput } from '../../types.js
 export const schema = {
   name: 'cash-flow',
   description: 'Report income, expenses, and net cash flow per month or week. Returns JSON; amounts are integer cents.',
-  inputSchema: toJSONSchema(CashFlowArgsSchema) as ToolInput,
+  inputSchema: toJSONSchema(CashFlowArgsSchema, { io: 'input' }) as ToolInput,
 };
 
 export async function handler(args: CashFlowArgs): Promise<CallToolResult> {
