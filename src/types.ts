@@ -9,6 +9,8 @@ export interface BudgetFile {
   id?: string;
   cloudFileId?: string;
   groupId?: string;
+  /** `remote` for a file listed by the server; local copies have no state. */
+  state?: string;
   name: string;
 }
 

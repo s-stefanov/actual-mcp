@@ -53,6 +53,85 @@ async function loadLocalBudget(budgets: BudgetFile[], dataDir: string): Promise<
   await api.loadBudget(budget.id);
 }
 
+interface BudgetChoice {
+  /** The ID to pass to `api.downloadBudget()`. */
+  syncId: string;
+  /** Folder of the local copy that the download overwrites, e.g. after a sync reset. */
+  overwrittenId?: string;
+}
+
+/**
+ * Choose which budget to download when `ACTUAL_BUDGET_SYNC_ID` is not set.
+ *
+ * `api.getBudgets()` lists local copies first and does not check them against the server.
+ * A copy is only used if the server still has that file, and then with the server's sync ID,
+ * because a sync reset gives the file a new one.
+ *
+ * @param budgets - Budgets returned by `api.getBudgets()`
+ * @returns The budget to download
+ */
+function chooseBudget(budgets: BudgetFile[]): BudgetChoice {
+  const serverSyncIds = new Map(budgets.filter((b) => b.state === 'remote').map((b) => [b.cloudFileId, b.groupId]));
+  const synced = budgets.filter((b) => b.groupId);
+  // Reason: no server files are listed when the server has none or the request failed, so try the local copy.
+  const chosen = synced.find((b) => serverSyncIds.has(b.cloudFileId)) ?? synced[0];
+  if (!chosen?.groupId) return { syncId: budgets[0].cloudFileId || budgets[0].id || '' };
+
+  // Reason: the server has no sync ID while a reset is unfinished. The old one then fails, which is
+  // better than switching to another budget.
+  const syncId = serverSyncIds.get(chosen.cloudFileId) || chosen.groupId;
+  const local = budgets.filter((b) => b.id);
+  // Reason: downloadBudget() syncs a copy with this sync ID, else it overwrites the first copy of the file.
+  if (local.some((b) => b.groupId === syncId)) return { syncId };
+  return { syncId, overwrittenId: local.find((b) => b.cloudFileId === chosen.cloudFileId)?.id };
+}
+
+/**
+ * Set aside a local database that is about to be replaced. Changes that were never synced exist only there.
+ *
+ * @param budgetDir - Folder of the local copy
+ * @param syncId - Sync ID of the budget that replaces it
+ */
+function saveDatabase(budgetDir: string, syncId: string): void {
+  const database = path.join(budgetDir, 'db.sqlite');
+  const name = path.join(budgetDir, `db.before-reset-${encodeURIComponent(syncId)}`);
+  let saved = `${name}.sqlite`;
+  // Reason: after a failed download, Actual can create an empty database here. It must not replace the saved one.
+  for (let n = 2; fs.existsSync(saved); n++) saved = `${name}-${n}.sqlite`;
+  // Reason: an interrupted write leaves a journal that SQLite needs to repair this database. Moved along
+  // and moved first, it can never be applied to the downloaded one.
+  for (const suffix of ['-journal', '']) {
+    if (fs.existsSync(database + suffix)) fs.renameSync(database + suffix, saved + suffix);
+  }
+  if (fs.existsSync(saved)) {
+    console.error(`The server has a new version of this budget. The previous local database is kept as ${saved}`);
+  }
+}
+
+/**
+ * Download a budget from the server, or sync the local copy if there is one.
+ *
+ * @param budgets - Budgets returned by `api.getBudgets()`
+ * @param dataDir - Local directory for budget data
+ */
+async function downloadServerBudget(budgets: BudgetFile[], dataDir: string): Promise<void> {
+  const wanted = process.env.ACTUAL_BUDGET_SYNC_ID;
+  const { syncId, overwrittenId }: BudgetChoice = wanted ? { syncId: wanted } : chooseBudget(budgets);
+  if (overwrittenId) saveDatabase(path.join(dataDir, overwrittenId), syncId);
+  console.error(`Loading budget: ${syncId}`);
+  const password = process.env.ACTUAL_BUDGET_ENCRYPTION_PASSWORD;
+  try {
+    await api.downloadBudget(syncId, password ? { password } : undefined);
+  } catch (err) {
+    if (wanted) throw err;
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(
+      `${reason} To choose which budget opens, set ACTUAL_BUDGET_SYNC_ID to the sync ID of a budget on the Actual server.`,
+      { cause: err }
+    );
+  }
+}
+
 type ConnectionState = 'idle' | 'initializing' | 'ready' | 'closing' | 'closed' | 'failed';
 type ActualApi = Awaited<ReturnType<typeof api.init>>;
 type InitConfig = NonNullable<Parameters<typeof api.init>[0]>;
@@ -218,21 +297,7 @@ export class ActualConnection {
       }
 
       if (process.env.ACTUAL_SERVER_URL) {
-        // Reason: downloadBudget() only matches the sync ID, which getBudgets() returns as groupId.
-        // Local-only entries have no groupId, so the first entry is not always the right one.
-        const budgetId: string =
-          process.env.ACTUAL_BUDGET_SYNC_ID ||
-          budgets.find((b) => b.groupId)?.groupId ||
-          budgets[0].cloudFileId ||
-          budgets[0].id ||
-          '';
-        console.error(`Loading budget: ${budgetId}`);
-        await api.downloadBudget(
-          budgetId,
-          process.env.ACTUAL_BUDGET_ENCRYPTION_PASSWORD
-            ? { password: process.env.ACTUAL_BUDGET_ENCRYPTION_PASSWORD }
-            : undefined
-        );
+        await downloadServerBudget(budgets, dataDir);
       } else {
         await loadLocalBudget(budgets, dataDir);
       }

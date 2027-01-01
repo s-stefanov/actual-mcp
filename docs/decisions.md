@@ -21,6 +21,13 @@ To add one, put a new entry at the top:
 - **Why:** without a token nothing identifies the caller, so other machines and web pages (through DNS rebinding) could read or change the budget. Local setups without a token, such as Codex and the MCP Registry entry, keep working.
 - **Rejected:** refusing to start without a token, which breaks safe local setups; a flag or `--host` option that opens the server without a token, because another machine can fake the Host header.
 
+## 2026-12-26 — Without a sync ID, stay on the downloaded budget while the server has it
+
+- **Status:** in place.
+- **Decision:** when `ACTUAL_BUDGET_SYNC_ID` is not set, the first local copy whose file still exists on the Actual server is opened, using the server's current sync ID. If there is none, the first synced budget on the server is opened. If the server lists no budgets, the local copy is still tried. While a sync reset is unfinished, opening fails instead of switching to another budget. Before the download replaces a local copy, its database is renamed to `db.before-reset-<new sync ID>.sqlite` in the budget's folder.
+- **Why:** a local copy of a deleted or reset budget made every call fail, also after a restart. Matching by file ID keeps people with several budgets on the one they had, and the saved database keeps changes that never reached the server.
+- **Rejected:** always taking the first budget the server lists, because it could switch people with several budgets to a different one. Actual's own backups, because they are pruned while the budget is open.
+
 ## 2026-12-25 — One local check command, a 500-line ratchet and a PR template
 
 - **Status:** in place.
