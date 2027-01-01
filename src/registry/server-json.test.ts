@@ -51,7 +51,7 @@ describe('server.json', () => {
     const http = npmPkgs.find((p: ServerPackage) => p.transport.type === 'streamable-http');
     expect(stdio).toBeDefined();
     expect(http).toBeDefined();
-    expect(http?.transport.url).toBe('http://localhost:3000/mcp');
+    expect(http?.transport.url).toBe('http://127.0.0.1:3000/mcp');
     expect(http?.packageArguments?.some((a: { name: string }) => a.name === '--sse')).toBe(true);
   });
 });

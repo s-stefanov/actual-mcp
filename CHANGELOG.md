@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.16.1](https://github.com/s-stefanov/actual-mcp/compare/v1.16.0...v1.16.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* accept only local connections in HTTP mode without a bearer token ([GHSA-q758-9356-h2jx](https://github.com/s-stefanov/actual-mcp/security/advisories/GHSA-q758-9356-h2jx)) ([699ef86](https://github.com/s-stefanov/actual-mcp/commit/699ef86a68d2e99c64aa312f069d7976d7e7d610))
+* download the budget by its sync ID when ACTUAL_BUDGET_SYNC_ID is not set ([#296](https://github.com/s-stefanov/actual-mcp/issues/296)) ([0e39f00](https://github.com/s-stefanov/actual-mcp/commit/0e39f004b04fca3bb1b5f3e489bd650c2af4d427))
+
 ## [1.16.0](https://github.com/s-stefanov/actual-mcp/compare/v1.15.1...v1.16.0) (2026-12-25)
 
 

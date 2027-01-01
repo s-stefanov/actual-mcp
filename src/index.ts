@@ -20,6 +20,7 @@ import { randomUUID } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { isValidBearerToken } from './utils/bearer-auth.js';
 import { registerHealthCheck } from './utils/health-check.js';
+import { localOnly } from './utils/local-only.js';
 import { initActualApi, shutdownActualApi } from './actual-api.js';
 import { fetchAllAccounts } from './core/data/fetch-accounts.js';
 import { getActualConnection } from './integrations/actual/connection.js';
@@ -227,14 +228,24 @@ async function main(): Promise<void> {
 
   if (useSse) {
     const app = express();
-    app.use(express.json());
     registerHealthCheck(app);
+    // Reason: without a token nothing identifies the caller, so only this machine may connect.
+    // Listening on loopback keeps other machines out; localOnly keeps web pages out.
+    const listenHost = enableBearer ? undefined : '127.0.0.1';
+    if (!enableBearer) {
+      app.use(localOnly);
+    }
+    app.use(express.json());
 
     // Log bearer auth status
     if (enableBearer) {
       process.stderr.write('Bearer authentication enabled for SSE endpoints\n');
     } else {
-      process.stderr.write('Bearer authentication disabled - endpoints are public\n');
+      process.stderr.write(
+        'No bearer token required: only this machine can connect. ' +
+          'To allow other machines or a published Docker port, use --enable-bearer. ' +
+          'A reverse proxy or tunnel on this machine makes the server reachable by others, so it needs --enable-bearer too.\n'
+      );
     }
 
     // Per-connection maps for legacy SSE and streamable HTTP
@@ -367,11 +378,13 @@ async function main(): Promise<void> {
       }
     });
 
-    const httpServer = app.listen(resolvedPort, (error) => {
+    const httpServer = app.listen({ port: resolvedPort, host: listenHost }, (error?: Error) => {
       if (error) {
         process.stderr.write(`Error: ${toErrorMessage(error)}\n`);
       } else {
-        process.stderr.write(`Actual Budget MCP Server (HTTP) listening on port ${resolvedPort}\n`);
+        process.stderr.write(
+          `Actual Budget MCP Server (HTTP) listening on ${listenHost ?? 'all interfaces'}, port ${resolvedPort}\n`
+        );
       }
     });
 

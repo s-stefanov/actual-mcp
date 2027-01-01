@@ -37,7 +37,7 @@ src/server.ts  createServer({ enableWrite })
 `src/index.ts` loads `.env`, parses the flags (`--sse`, `--enable-write`, `--enable-bearer`, `--port`, plus two self-test flags) and starts one of two modes:
 
 - **stdio** (default): one `StdioServerTransport`, one server.
-- **HTTP** (`--sse`): an Express app serving Streamable HTTP on `/` and `/mcp` and the legacy SSE transport on `/sse` + `/messages`. Each MCP session gets its own server from `createServer`. `--enable-bearer` adds bearer-token auth (`src/utils/bearer-auth.ts`).
+- **HTTP** (`--sse`): an Express app serving Streamable HTTP on `/` and `/mcp` and the legacy SSE transport on `/sse` + `/messages`. Each MCP session gets its own server from `createServer`. `--enable-bearer` adds bearer-token auth (`src/utils/bearer-auth.ts`). Without it, the server listens on `127.0.0.1` only and refuses non-local Host and Origin headers and cross-site browser requests without an Origin (`src/utils/local-only.ts`).
 
 Both modes drain the Actual connection on shutdown (`drainAndClose`), with timeouts so a hung sync can't keep the process alive.
 
