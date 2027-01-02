@@ -4,7 +4,7 @@ import { GenericContainer, Wait, type StartedTestContainer } from 'testcontainer
  * Pinned to match the installed @actual-app/api (see Global Constraints).
  * Bump this together with @actual-app/api and @actual-app/core in package.json.
  */
-export const E2E_SERVER_IMAGE = 'actualbudget/actual-server:26.12.0';
+export const E2E_SERVER_IMAGE = 'actualbudget/actual-server:27.1.0';
 
 /** Fixed password used for the disposable test server + budget sync. */
 export const E2E_TEST_PASSWORD = 'e2e-test-password';

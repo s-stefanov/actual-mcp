@@ -8,7 +8,7 @@ import { createServer, connect } from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { SSEClientTransport } from '@modelcontextprotocol/sdk/client/sse.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { createMcpClient } from './helpers/mcp-client.js';
+import { createMcpClient, type McpClientHandle } from './helpers/mcp-client.js';
 import { createSyncedBudget, type SyncedBudget } from './helpers/budget.js';
 import { startActualServer } from './helpers/actual-server.js';
 import { seedAccount } from './helpers/seed.js';
@@ -238,6 +238,57 @@ describe.skipIf(!ctx.syncId)('server URL without a sync ID (e2e)', () => {
     const res = await mcp.callTool('get-accounts');
     await mcp.close();
     expect(res.isError, res.text).toBe(false);
+  });
+});
+
+describe.skipIf(!ctx.syncId)('encrypted budget (e2e)', () => {
+  const encryptionPassword = 'e2e-encryption-password';
+  let budget: SyncedBudget;
+
+  const openWith = (password: string): Promise<McpClientHandle> =>
+    createMcpClient(ctx, {
+      env: {
+        ACTUAL_SERVER_URL: ctx.url,
+        ACTUAL_PASSWORD: ctx.password,
+        ACTUAL_BUDGET_SYNC_ID: budget.syncId,
+        ACTUAL_BUDGET_ENCRYPTION_PASSWORD: password,
+      },
+    });
+
+  beforeAll(async () => {
+    budget = await createSyncedBudget(
+      ctx,
+      'E2E Encrypted',
+      async () => {
+        await seedAccount('Encrypted Checking', 12_345);
+      },
+      encryptionPassword
+    );
+  });
+
+  afterAll(() => budget?.cleanup());
+
+  it('reads and writes with the encryption password', async () => {
+    const writer = await openWith(encryptionPassword);
+    const create = await writer.callTool('create-payee', { name: 'Written Encrypted' });
+    await writer.close();
+    expect(create.isError, create.text).toBe(false);
+
+    // Reason: a second client has its own data directory, so it has to decrypt what reached the server.
+    const reader = await openWith(encryptionPassword);
+    const accounts = await reader.callTool('get-accounts');
+    const payees = await reader.callTool('get-payees');
+    await reader.close();
+    expect(accounts.text).toContain('Encrypted Checking');
+    expect(payees.text).toContain('Written Encrypted');
+  });
+
+  it('a wrong encryption password gives a readable error', async () => {
+    const mcp = await openWith('wrong');
+    const res = await mcp.callTool('get-accounts');
+    await mcp.close();
+    expect(res.isError).toBe(true);
+    expect(res.text).toContain('Unable to decrypt file with this password');
   });
 });
 
