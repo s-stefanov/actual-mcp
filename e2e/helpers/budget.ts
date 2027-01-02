@@ -19,12 +19,14 @@ export interface SyncedBudget {
  * @param server - URL and password of the running Actual server
  * @param name - Unique budget name
  * @param seed - Fills the budget; runs inside an import, before the upload
+ * @param encryptionPassword - Encrypts the budget with a new key made from this password
  * @returns The sync ID, plus the local copy the upload came from
  */
 export async function createSyncedBudget(
   server: { url: string; password: string },
   name: string,
-  seed: (lib: ActualLib) => Promise<void>
+  seed: (lib: ActualLib) => Promise<void>,
+  encryptionPassword?: string
 ): Promise<SyncedBudget> {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'actual-e2e-seed-'));
   const cleanup = (): void => fs.rmSync(dataDir, { recursive: true, force: true });
@@ -35,6 +37,11 @@ export async function createSyncedBudget(
 
     // Reason: sync-reset uploads the local budget, which gives it a groupId (the sync ID).
     await lib.send('sync-reset' as never);
+    if (encryptionPassword) {
+      // Reason: key-make reports failures in its result, and an unencrypted budget would make the tests pass.
+      const { error } = await lib.send('key-make', { password: encryptionPassword });
+      if (error) throw new Error(`Could not encrypt "${name}": ${JSON.stringify(error)}`);
+    }
     await api.sync();
 
     // Reason: getBudgets can list a local and a remote entry under one name; only the remote has a groupId.
